@@ -3,7 +3,7 @@
 Revision 2026-11-29. Baseline main c153f5f85135a0496a8f29237a1865e988b19f92. Direction approved by maintainer; detailed implementation contracts are proposals unless explicitly marked approved. Documentation only.
 
 ## Approved
-Modular Engineering Workbench; project object hierarchy; Design System; Compact/Standard/Comfort density; staged source organization and migration; separate UI roadmap. Workspace Manager concept requires dedicated review before implementation. Keep Rust/Tauri 2, Vue 3, TypeScript, Pinia and Vue Router. No wholesale rewrite.
+Modular Engineering Workbench; project object hierarchy; Design System; Compact/Standard/Comfort density; staged source organization and migration; separate UI roadmap. Workspace Manager W-01–W-16 approved 2026-11-29; see contract. Windows Preview channel approved for rapid UI review. Keep Rust/Tauri 2, Vue 3, TypeScript, Pinia and Vue Router. No wholesale rewrite.
 
 ## Evidence from baseline
 | Source | Actual architecture | Risk / opportunity |
@@ -41,7 +41,10 @@ Project -> connection definitions -> devices -> register identities/tags. Profil
 Preserve existing workflows, explicit Manual write/raw confirmation, read-only discovery/monitor, quality/history, RU/EN and saved theme. No plugin marketplace, floating docking framework, enterprise authorization, version bump or protocol rewrite in UI-ARCH.01. C.3 outstanding framing/TLS IPC, exclusive Raw handoff, shutdown, queue timing and CT/SR verification remain open; C.4 and later transport work are not superseded.
 
 ## Companion contracts
-[UI roadmap](UI_ROADMAP.md), [design system](UI_DESIGN_SYSTEM.md), [workspace proposal](UI_WORKSPACE_MODEL.md), [state model](UI_STATE_MODEL.md), [event model](UI_EVENT_MODEL.md), [performance](UI_PERFORMANCE.md), [acceptance](UI_ACCEPTANCE.md), [reference study](UI_REFERENCE_STUDY.md).
+[UI roadmap](UI_ROADMAP.md), [design system](UI_DESIGN_SYSTEM.md), [workspace contract](UI_WORKSPACE_MODEL.md), [state model](UI_STATE_MODEL.md), [event model](UI_EVENT_MODEL.md), [performance](UI_PERFORMANCE.md), [acceptance](UI_ACCEPTANCE.md), [reference study](UI_REFERENCE_STUDY.md).
 
 ## RU
-Утверждены модульная инженерная среда, структура проекта, система компонентов, три плотности и поэтапная миграция. Детали Workspace Manager, модели данных и численные критерии ещё требуют согласования. Интерфейс управляет объектами и командами, Rust остаётся источником истины для транспорта и сеансов. UI-ARCH.01 не изменяет код приложения.
+Утверждены модульная инженерная среда, структура проекта, система компонентов, три плотности и поэтапная миграция. W-01–W-16 утверждены; детали схемы и численные критерии требуют уточнения. Интерфейс управляет объектами и командами, Rust остаётся источником истины для транспорта и сеансов. UI-ARCH.01 не изменяет код приложения.
+
+## Preview channel
+[Windows Preview](WINDOWS_PREVIEW.md) enables rapid branch-level visual feedback; no installer/release or QA equivalence. UI-ARCH.01 remains documentation; preview is separate build infrastructure.

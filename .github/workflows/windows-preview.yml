@@ -1,0 +1,102 @@
+name: Windows Preview (ZIP, no release)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/windows-preview.yml"
+      - "scripts/verify-preview-config.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - "index.html"
+      - "vite.config.*"
+      - "src/**"
+      - "src-tauri/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Windows Preview executable (x64)
+    # Do not execute fork PR code in this preview channel.
+    if: github.repository == 'uzbatsu-beep/Modbus_SCANNER' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: windows-preview-x64
+      - name: Verify preview isolation and source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:SOURCE_SHA) { throw 'Unexpected checkout SHA' }
+          node scripts/check-release-version.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test scripts/verify-preview-config.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Locked frontend install
+        run: npm ci
+      - name: Build standalone preview (no installer)
+        run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle --config src-tauri/tauri.preview.conf.json
+      - name: Verify manifests unchanged and stage preview
+        id: prepare
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code -- package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+          if ($LASTEXITCODE -ne 0) { throw 'Build changed tracked manifests or lockfiles' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $short = $env:SOURCE_SHA.Substring(0, 12)
+          $source = 'src-tauri/target/x86_64-pc-windows-msvc/release/modbus-scanner.exe'
+          if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing application executable: $source" }
+          $name = 'Modbus-Scanner-Preview.exe'
+          New-Item -ItemType Directory -Force preview-dist | Out-Null
+          Copy-Item -LiteralPath $source -Destination "preview-dist/$name"
+          $hash = (Get-FileHash -LiteralPath "preview-dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Path preview-dist/SHA256SUMS.txt -Encoding utf8NoBOM
+          @(
+            'MODBUS SCANNER WINDOWS PREVIEW / ПРЕДВАРИТЕЛЬНАЯ СБОРКА'
+            'NOT A RELEASE. Not Windows QA or bench acceptance. Isolated test machine only.'
+            "Version: $version"
+            "Source SHA: $env:SOURCE_SHA"
+            "Source: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:SOURCE_SHA"
+            "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+            "Attempt: $env:GITHUB_RUN_ATTEMPT"
+            "Built UTC: $([DateTime]::UtcNow.ToString('o'))"
+            'Target: x86_64-pc-windows-msvc'
+            'App identifier: com.modbus-scanner.preview'
+            'Requires Windows 10/11 x64 with WebView2 Runtime. Unsigned.'
+            'Preview settings are separate; use copies of project files. Do not run two builds on the same device/bus.'
+            'Automated frontend build/typecheck only here; see separate CI/Windows QA.'
+          ) | Set-Content preview-dist/BUILD-INFO.txt -Encoding utf8NoBOM
+          Copy-Item -LiteralPath LICENSE -Destination preview-dist/LICENSE
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "short=$short" >> $env:GITHUB_OUTPUT
+      - name: Upload Preview ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: modbus-scanner-v${{ steps.prepare.outputs.version }}-windows-preview-x64-${{ steps.prepare.outputs.short }}-r${{ github.run_number }}-a${{ github.run_attempt }}
+          path: preview-dist/*
+          if-no-files-found: error
+          retention-days: 14

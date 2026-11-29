@@ -125,3 +125,6 @@ the relevant hardware, gateways, firmware and operational safety procedures.
 
 ## Windows-first transition (PR #23)
 Routine PR/push CI runs the Windows Rust backend, platform-independent frontend/governance and separate Windows QA. Native Linux/macOS jobs are skipped at job level; remove their required status contexts from the active development Ruleset. This does not establish Linux/macOS compatibility. On the final main SHA use Actions → CI → Run workflow to execute all three platforms. The release gate verifies actual successful job conclusions, not only the workflow result or skipped status. The live Ruleset must be edited by the administrator; all other protection and immutable tags remain unchanged. Final release refuses a development-only Ruleset. Linux/macOS installer build workflow is deferred to final development. The historical audit above is not the current state: live Ruleset 27728708 verified at PR #22 review with zero mandatory reviewers, resolved threads and strict checks.
+
+## Windows Preview
+[Windows Preview](WINDOWS_PREVIEW.md) — separate branch-level ZIP executable for visual review, not QA or official release evidence. / Отдельная ZIP-сборка для визуальной проверки; не заменяет Windows QA, CI или стендовую приёмку. Release gates unchanged.

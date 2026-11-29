@@ -1,0 +1,3 @@
+# ADR-013 — Windows Preview channel
+
+2026-11-29. Goal approved by maintainer; initial technical implementation selected for review. Use standalone x64 EXE packaged by Actions artifact, separate Tauri identifier/visible title, exact SHA and SHA256, manual dispatch and own-PR path triggers. No version bump, installer, tag, Release or gate bypass. Alternatives: full QA every time (slow and installation friction), publish prerelease (conflicts with immutable manual release discipline), web-only mock (cannot test actual desktop IPC). Preview does not run full protocol regression or replace QA; runtime isolation and first successful artifact must be verified. See [Windows Preview](../WINDOWS_PREVIEW.md).

@@ -9,7 +9,7 @@ Proposed details, 2026-11-29. Backend remains authoritative for discovered value
 | Runtime worker/session | Rust | runtime only, generation/session ID |
 | Device observations | Rust snapshot/delta | bounded UI projection, keyed by ID |
 | Registers/tags | Rust canonical register identity | project definition plus runtime samples |
-| Manual draft | feature workspace | workspace ID; non-sensitive preferences only if approved |
+| Manual draft | feature workspace | workspace ID; read parameters/non-sensitive draft only; no ready Write/Raw payload or confirmation |
 | UI active selection | workspace store | stable ID, not array index |
 | Theme/density/layout | settings store | local versioned preferences |
 
@@ -20,3 +20,6 @@ Typed command ID, context, arguments, canExecute, execute, structured result. Co
   
 ## Regression
 Out-of-order snapshot, selection after reorder/filter, invalid/missing object, switch project with queued response, two draft states, duplicate command and failed persistence. Restore project references only after validation. [Events](UI_EVENT_MODEL.md) · [Workspace](UI_WORKSPACE_MODEL.md).
+
+## Approved workspace refinements
+W-01–W-16: separate descriptor, draft, runtime binding and mounted view (initial LRU four total); duplicate view does not start a session. Pinned Inspector never determines command target. Persist versioned project workspace state separately from runtime; restore without I/O. Stop All scoped to current project; report authoritative terminal outcomes. [Approved contract](UI_WORKSPACE_MODEL.md).

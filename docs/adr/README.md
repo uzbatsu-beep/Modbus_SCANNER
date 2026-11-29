@@ -23,4 +23,6 @@ ADR-007 — Prototype schema break (maintainer-approved 2026-11-26): no legacy m
 
 - [ADR-011 — Unified Communication Service](011-unified-communication-service.md): approved C.3 configuration, execution and lifecycle contract.
 
-- [ADR-012 — Modular Engineering Workbench UI](012-modular-engineering-ui.md): approved direction, detailed workspace proposal pending.
+- [ADR-012 — Modular Engineering Workbench UI](012-modular-engineering-ui.md): approved direction and W-01–W-16 workspace contract.
+
+- [ADR-013 — Windows Preview channel](013-windows-preview.md): separate rapid visual builds, no release promotion.

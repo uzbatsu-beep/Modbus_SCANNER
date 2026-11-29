@@ -52,3 +52,6 @@ QA-артефакты нельзя выдавать за проверенный 
 - Установщики проверять на **изолированном тестовом ПК с Windows**. Успешный GitHub workflow не доказывает, что установка и работа на оборудовании прошли успешно.
 - Для релиза необходим успешный QA на **точном итоговом SHA ветки `main`**, пять обязательных CI-проверок и физическая приёмка. QA для PR не заменяет QA после слияния.
 - См. [ручной релиз](RELEASE_GATES.ru.md), [стендовую матрицу](FIELD_VALIDATION_v1.0.1.md), [актуальный аудит](AUDIT_2026-11-21.md). Автоматическая публикация не допускается.
+
+## Windows Preview
+[Windows Preview](WINDOWS_PREVIEW.md) — separate branch-level ZIP executable for visual review, not QA or official release evidence. / Отдельная ZIP-сборка для визуальной проверки; не заменяет Windows QA, CI или стендовую приёмку. Release gates unchanged.

@@ -70,3 +70,5 @@ Development Ruleset: require Frontend, Governance and Windows backend only; remo
 
 ## Parallel UI architecture track
 Maintainer approved Modular Engineering Workbench, project hierarchy, Design System, density and incremental migration on 2026-11-29. See [UI architecture](UI_ARCHITECTURE.md) and [intermediate UI roadmap](UI_ROADMAP.md). Workspace details are for review. PR numbers above are indicative scope labels, not reserved numbers. C.4/B.3/B.4 communication obligations remain unchanged.
+
+Workspace W-01–W-16 approved on 2026-11-29; see [workspace contract](UI_WORKSPACE_MODEL.md). Added parallel UI-PREVIEW.01 [Windows Preview](WINDOWS_PREVIEW.md) before UI-ARCH.02; actual PR numbers remain indicative. Existing C.4/B.3/B.4 obligations unchanged.
