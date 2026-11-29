@@ -51,14 +51,19 @@ async fn wait_status(scanner: &ScannerHandle, desired: ScanStatus) {
 async fn recv_request(listener: &TcpListener) -> (tokio::net::TcpStream, Vec<u8>) {
     let (mut stream, _) = tokio::time::timeout(Duration::from_secs(2), listener.accept())
         .await.expect("expected TCP connection").expect("accept loopback");
+    let frame=read_request(&mut stream).await;
+    (stream, frame)
+}
+
+async fn read_request(stream:&mut tokio::net::TcpStream)->Vec<u8>{
     let mut header = [0u8; 7];
-    stream.read_exact(&mut header).await.expect("read MBAP");
+    tokio::time::timeout(Duration::from_secs(2),stream.read_exact(&mut header)).await.expect("MBAP deadline").expect("read MBAP");
     let remaining = u16::from_be_bytes([header[4], header[5]]) as usize - 1;
     let mut body = vec![0u8; remaining];
-    stream.read_exact(&mut body).await.expect("read request PDU");
+    tokio::time::timeout(Duration::from_secs(2),stream.read_exact(&mut body)).await.expect("PDU deadline").expect("read request PDU");
     let mut frame = header.to_vec();
     frame.extend_from_slice(&body);
-    (stream, frame)
+    frame
 }
 
 async fn send_read_response(stream: &mut tokio::net::TcpStream, request: &[u8]) {
@@ -74,6 +79,16 @@ async fn assert_no_more_connections(listener: &TcpListener) {
         tokio::time::timeout(Duration::from_millis(650), listener.accept()).await.is_err(),
         "new TCP request was made after Stop"
     );
+}
+
+async fn assert_no_more_requests(stream:&mut tokio::net::TcpStream){
+    let mut byte=[0u8;1];
+    match tokio::time::timeout(Duration::from_millis(650),stream.read(&mut byte)).await{
+        Err(_)|Ok(Ok(0))=>{},
+        Ok(Ok(_))=>panic!("unexpected request on existing socket after Stop"),
+        Ok(Err(e)) if matches!(e.kind(),std::io::ErrorKind::ConnectionReset|std::io::ErrorKind::ConnectionAborted)=>{},
+        Ok(Err(e))=>panic!("unexpected socket error after Stop: {e}"),
+    }
 }
 
 #[tokio::test]
@@ -97,7 +112,9 @@ async fn second_start_is_rejected_during_running_and_paused() {
     scanner.control(ControlMsg::Stop).await.expect("stop paused scan");
     scanner.wait_finished(Duration::from_secs(2)).await.expect("stop completes");
     assert_eq!(scanner.status(), ScanStatus::Stopped);
+    assert_no_more_requests(&mut stream).await;
     assert_no_more_connections(&listener).await;
+    scanner.communication().manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -124,8 +141,10 @@ async fn stop_discards_queued_register_reads() {
     scanner.control(ControlMsg::Stop).await.expect("stop scan");
     scanner.wait_finished(Duration::from_secs(2)).await.expect("stop completes");
     assert_eq!(scanner.status(), ScanStatus::Stopped);
+    assert_no_more_requests(&mut stream).await;
     assert_no_more_connections(&listener).await;
     assert!(scanner.results().records.iter().all(|r| r.registers.is_empty()));
+    scanner.communication().manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -141,14 +160,21 @@ async fn stop_finishes_active_ip_probe_and_discards_full_concurrency_queue() {
 
     // The approved Stop contract now lets an already transmitted request
     // finish or time out, but never dispatches another queued operation.
-    let (_stream, _request) = recv_request(&listener).await;
+    let (mut stream, _request) = recv_request(&listener).await;
     scanner.control(ControlMsg::Stop).await.expect("stop scan");
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(scanner.status(),ScanStatus::Stopping);
     scanner.wait_finished(Duration::from_secs(4)).await.expect("bounded safe completion");
-    assert!(scanner.communication().manager.snapshot().is_empty());
+    let manager=scanner.communication().manager.clone();
+    let rows=manager.snapshot();
+    assert_eq!(rows.len(),1,"fixed target retains its bounded idle worker");
+    assert_eq!(rows[0].active_requests,0);
+    assert_eq!(rows[0].queue_depth,0);
     assert_eq!(scanner.status(), ScanStatus::Stopped);
+    assert_no_more_requests(&mut stream).await;
     assert_no_more_connections(&listener).await;
+    manager.shutdown().await.unwrap();
+    assert!(manager.snapshot().is_empty());
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -208,11 +234,11 @@ async fn scanner_and_monitor_respect_same_serial_registry_before_io(){
 }
 
 #[tokio::test]
-async fn network_scan_serializes_same_endpoint_and_releases_all_workers(){
+async fn ip_range_scan_serializes_same_endpoint_and_releases_all_workers(){
     let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port=listener.local_addr().unwrap().port();
     let scanner=ScannerHandle::new();
-    let mut settings=params(vec![3,4,3,4]);
+    let mut settings=params(vec![3,4]);
     settings.ip_concurrency=8;settings.request_gap_ms=0;
     let server=tokio::spawn(async move{
         for _ in 0..4{
@@ -221,14 +247,14 @@ async fn network_scan_serializes_same_endpoint_and_releases_all_workers(){
             send_read_response(&mut stream,&request).await;
         }
     });
-    scanner.start(EventSink::null(),target(port,Vec::new()),settings).await.unwrap();
+    scanner.start(EventSink::null(),ScanTarget::IpRange{from:"127.0.0.1".into(),to:None,port,kind:super::types::IpTransportKind::Tcp},settings).await.unwrap();
     let result=scanner.wait_finished(Duration::from_secs(5)).await.unwrap();
     assert_eq!(result.stats.responses_ok,4);
     assert!(scanner.communication().manager.snapshot().is_empty());
     server.await.unwrap();
 }
 #[tokio::test]
-async fn network_scan_cannot_open_endpoint_owned_by_manual_worker(){
+async fn fixed_network_scan_rejects_exclusive_temporary_worker(){
     use crate::transport::connection::{ConnectionDefinition,TransportConfig};
     use crate::transport::tcp::TcpConfig;
     let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -236,14 +262,49 @@ async fn network_scan_cannot_open_endpoint_owned_by_manual_worker(){
     let scanner=ScannerHandle::new();
     let manager=scanner.communication().manager.clone();
     let held=manager.temporary(ConnectionDefinition{id:"manual-held".into(),name:"Manual".into(),transport:TransportConfig::Tcp(TcpConfig{host:"127.0.0.1".into(),port,..Default::default()}),policy:Default::default()}).unwrap();
-    scanner.start(EventSink::null(),target(port,Vec::new()),params(vec![3])).await.unwrap();
-    let result=scanner.wait_finished(Duration::from_secs(3)).await.unwrap();
-    assert!(result.records.is_empty());assert!(result.stats.transport_errors>0);
+    let error=scanner.start(EventSink::null(),target(port,Vec::new()),params(vec![3])).await.unwrap_err();
+    assert!(error.contains("busy")||error.contains("owned"));
+    assert_eq!(scanner.status(),ScanStatus::Idle);
     assert_no_more_connections(&listener).await;
     assert_eq!(manager.snapshot().len(),1);
     held.close().await.unwrap();
+    assert!(manager.snapshot().is_empty());
 }
 
+#[tokio::test]
+async fn fixed_network_scan_borrows_compatible_manual_lease_and_keeps_socket(){
+    use crate::communication::configuration::{network_definition,NetworkProtocol};
+    use crate::communication::service::{CommunicationService,ProtocolRequest};
+    use crate::transport::connection::Priority;
+    let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port=listener.local_addr().unwrap().port();
+    let scanner=ScannerHandle::new();
+    let manager=scanner.communication().manager.clone();
+    let manual=manager.acquire(network_definition("Manual","127.0.0.1",Some(port),NetworkProtocol::TcpMbap,None).unwrap()).unwrap();
+    let id=manual.id().to_owned();
+    let server=tokio::spawn(async move{
+        let (mut stream,first)=recv_request(&listener).await;
+        send_read_response(&mut stream,&first).await;
+        let second=read_request(&mut stream).await;
+        assert_eq!(second[7],4);
+        send_read_response(&mut stream,&second).await;
+        let third=read_request(&mut stream).await;
+        assert_eq!(third[6],2);
+        send_read_response(&mut stream,&third).await;
+        assert_no_more_connections(&listener).await;
+    });
+    let mut settings=params(vec![3,4]);settings.request_gap_ms=0;
+    scanner.start(EventSink::null(),target(port,Vec::new()),settings).await.unwrap();
+    let result=scanner.wait_finished(Duration::from_secs(4)).await.unwrap();
+    assert_eq!(result.stats.responses_ok,2);
+    assert_eq!(manager.snapshot().len(),1);
+    assert_eq!(manager.snapshot()[0].connection_id,id);
+    let out=CommunicationService::execute_leased(&manual,ProtocolRequest{unit:2,pdu:vec![3,0,0,0,1],timeout:Duration::from_secs(1),priority:Priority::High}).await.unwrap();
+    assert!(out.transaction.result.is_ok());
+    server.await.unwrap();
+    drop(manual);manager.shutdown().await.unwrap();
+    assert!(manager.snapshot().is_empty());
+}
 
 mod managed_serial {
     use super::*;

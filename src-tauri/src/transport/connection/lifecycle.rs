@@ -66,6 +66,9 @@ impl ConnectionManager{
     /// ownership. Existing explicitly registered compatible workers may be
     /// borrowed but remain pinned. An incompatible or retiring worker is busy.
     pub fn acquire(self:&Arc<Self>,mut definition:ConnectionDefinition)->TransportResult<ConnectionLease>{
+        if definition.policy.mode!=ConnectionMode::Persistent{
+            return Err(invalid("shared lease requires persistent policy"));
+        }
         let runtime=tokio::runtime::Handle::try_current().map_err(|_|invalid("connection acquisition requires Tokio runtime"))?;
         let resource=definition.resource_key()?;
         let entry={
@@ -155,6 +158,7 @@ pub struct ConnectionLease{
 }
 impl ConnectionLease{
     pub fn id(&self)->&str{&self.entry.definition.id}
+    pub fn is_cancelled(&self)->bool{self.scope.is_cancelled()}
     pub fn definition(&self)->&ConnectionDefinition{&self.entry.definition}
     pub async fn transact(&self,request:TransactionRequest,validator:Option<ResponseValidator>)->TransportResult<TransactionOutcome>{
         self.manager.transact_entry(self.entry.clone(),request,self.scope.clone(),validator).await

@@ -34,6 +34,7 @@ struct TestSlave {
     port: u16,
     requests: Arc<Mutex<Vec<Vec<u8>>>>,
     arrivals: Arc<Mutex<Vec<Instant>>>,
+    accepts: Arc<std::sync::atomic::AtomicUsize>,
     task: JoinHandle<()>,
 }
 
@@ -46,18 +47,20 @@ async fn test_slave(replies: Vec<Reply>) -> TestSlave {
     let observed = requests.clone();
     let arrivals: Arc<Mutex<Vec<Instant>>> = Arc::new(Mutex::new(Vec::new()));
     let times = arrivals.clone();
+    let accepts=Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let accepted=accepts.clone();
     let task = tokio::spawn(async move {
+        let mut reusable=None;
         for reply in replies {
-            let (mut stream, _) = tokio::time::timeout(
-                Duration::from_secs(5),
-                listener.accept(),
-            )
-            .await
-            .expect("scanner did not connect to fixture")
-            .expect("accept loopback connection");
+            let mut stream=if let Some(stream)=reusable.take(){stream}else{
+                let (stream,_)=tokio::time::timeout(Duration::from_secs(5),listener.accept())
+                    .await.expect("scanner did not connect to fixture").expect("accept loopback connection");
+                accepted.fetch_add(1,std::sync::atomic::Ordering::SeqCst);
+                stream
+            };
 
             let mut mbap = [0u8; 7];
-            stream.read_exact(&mut mbap).await.expect("read MBAP");
+            tokio::time::timeout(Duration::from_secs(5),stream.read_exact(&mut mbap)).await.expect("request deadline").expect("read MBAP");
             assert_eq!(u16::from_be_bytes([mbap[2], mbap[3]]), 0);
             let length = u16::from_be_bytes([mbap[4], mbap[5]]);
             assert!((2..=254).contains(&length), "invalid MBAP length {length}");
@@ -124,9 +127,14 @@ async fn test_slave(replies: Vec<Reply>) -> TestSlave {
             } else {
                 stream.write_all(&response).await.expect("write response");
             }
+            // A valid response or Modbus exception must not force reconnect.
+            // Invalid frames and timeouts require a new worker transport.
+            if matches!(reply,Reply::Data|Reply::Exception(_)|Reply::Fragmented){
+                reusable=Some(stream);
+            }
         }
     });
-    TestSlave { port, requests, arrivals, task }
+    TestSlave { port, requests, arrivals, accepts, task }
 }
 
 fn single_tcp(port: u16, register_plan: Vec<RegisterRange>) -> ScanTarget {
@@ -412,6 +420,7 @@ async fn quiet_mode_includes_retry_attempts() {
     let _ = scan(single_tcp(fixture.port, Vec::new()), params).await;
     let requests = observed(fixture).await;
     assert_eq!(requests.len(), 2);
+    assert_ne!(&requests[0][..2],&requests[1][..2],"retry must have a fresh MBAP transaction ID");
     let times = timestamps.lock().unwrap();
     assert!(times[1].duration_since(times[0]) >= Duration::from_millis(430));
 }
@@ -455,7 +464,27 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     use super::monitor::MonitorHandle;
     use super::types::{DataQuality, MonitorWatch, MonitorUpdate};
     use crate::modbus::decode::{DataType, DecodeSpec, DecodedValue};
-    let fixture = test_slave(vec![Reply::Data, Reply::Exception(2), Reply::WrongFunction, Reply::Data]).await;
+    // One persistent socket for valid reply, exception and invalid reply;
+    // a validation fault must retire that socket before the next observation.
+    let listener=TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port=listener.local_addr().unwrap().port();
+    let server=tokio::spawn(async move{
+        let (mut stream,_)=listener.accept().await.unwrap();
+        let mut req=[0u8;12];
+        let mut previous=None;
+        for pdu in [vec![3,2,0,42],vec![0x83,2],vec![4,2,0,42]] {
+            stream.read_exact(&mut req).await.unwrap();
+            assert_ne!(previous,Some([req[0],req[1]]));
+            previous=Some([req[0],req[1]]);
+            let mut reply=vec![req[0],req[1],0,0,0,(pdu.len()+1) as u8,req[6]];
+            reply.extend(pdu);
+            stream.write_all(&reply).await.unwrap();
+        }
+        let (mut stream,_)=listener.accept().await.unwrap();
+        stream.read_exact(&mut req).await.unwrap();
+        assert_ne!(previous,Some([req[0],req[1]]));
+        stream.write_all(&[req[0],req[1],0,0,0,5,req[6],3,2,0,42]).await.unwrap();
+    });
     let events: Arc<Mutex<Vec<MonitorUpdate>>> = Arc::new(Mutex::new(Vec::new()));
     let collected = events.clone();
     let sink = EventSink::new(Arc::new(move |name, payload| {
@@ -465,7 +494,7 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     }), None, None);
     let watch = MonitorWatch {
         key:"tag:frequency".into(),
-        target:DeviceTarget {kind:TransportKind::Tcp,endpoint:"127.0.0.1".into(),port:Some(fixture.port),unit_id:1,serial:None,serial_mode:None},
+        target:DeviceTarget {kind:TransportKind::Tcp,endpoint:"127.0.0.1".into(),port:Some(port),unit_id:1,serial:None,serial_mode:None},
         function:3,address:0,quantity:1,name:Some("frequency".into()),unit:Some("Hz".into()),tag_id:Some("frequency".into()),
         spec:Some(DecodeSpec {data_type:DataType::Int16,divider:100.0,..Default::default()}),
     };
@@ -478,7 +507,7 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
         }
     }).await.expect("monitor did not acquire four observations");
     monitor.stop().await.unwrap();
-    fixture.task.await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3),server).await.unwrap().unwrap();
     let snapshot = monitor.snapshot().remove(0);
     assert_eq!(snapshot.session_id,session);
     assert_eq!(snapshot.samples.len(),4);
@@ -488,7 +517,11 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     assert_eq!(snapshot.samples[2].quality,DataQuality::InvalidResponse);
     assert_eq!(snapshot.samples[3].quality,DataQuality::Good);
     assert_eq!((snapshot.valid_samples,snapshot.invalid_samples),(2,2));
-    assert!(snapshot.samples.iter().all(|s|s.timing.connect_us.is_some() && s.timing.tx_complete && s.timing.rx_complete));
+    assert!(snapshot.samples.iter().all(|s|s.timing.tx_complete && s.timing.rx_complete));
+    assert!(snapshot.samples[0].timing.connect_us.is_some());
+    assert!(snapshot.samples[1].timing.connect_us.is_none());
+    assert!(snapshot.samples[2].timing.connect_us.is_none());
+    assert!(snapshot.samples[3].timing.connect_us.is_some());
     assert_eq!(snapshot.samples[2].timing.failure_stage.as_deref(),Some("validation"));
     assert!(snapshot.samples[0].timing.decode_us.is_some());
     let updates=events.lock().unwrap();
@@ -500,4 +533,18 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     assert_eq!(diagnostics.session.invalid_responses,1);
     assert!(diagnostics.cycle_us.is_some() && diagnostics.cycle_period_us.is_some());
     assert_eq!(updates.iter().flat_map(|u|u.values.iter()).flat_map(|v|v.samples.iter()).map(|s|s.sequence).collect::<Vec<_>>(),vec![1,2,3,4]);
+}
+
+#[tokio::test]
+async fn fixed_network_scanner_reuses_one_socket_across_functions(){
+    let fixture=test_slave(vec![Reply::Data,Reply::Exception(2),Reply::Data]).await;
+    let accepts=fixture.accepts.clone();
+    let results=scan(single_tcp(fixture.port,Vec::new()),safe_params(vec![1,3,4])).await;
+    let requests=observed(fixture).await;
+    assert_eq!(accepts.load(std::sync::atomic::Ordering::SeqCst),1);
+    assert_eq!(requests.len(),3);
+    assert_eq!(results.stats.responses_ok,2);
+    assert_eq!(results.stats.responses_exception,1);
+    let ids:std::collections::HashSet<_>=requests.iter().map(|r|u16::from_be_bytes([r[0],r[1]])).collect();
+    assert_eq!(ids.len(),3);
 }
