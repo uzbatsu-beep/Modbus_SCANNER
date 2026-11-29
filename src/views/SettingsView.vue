@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { t } from "@/i18n";
 import { reactive, ref, watch } from "vue";
+import { useWorkbenchStore } from "@/stores/workbench";
 import { useMonitorStore } from "@/stores/monitor";
 
 import { api } from "@/api/mod";
@@ -9,6 +10,7 @@ import { useScannerStore } from "@/stores/scanner";
 import { useDevicesStore } from "@/stores/devices";
 
 const settings = useSettingsStore();
+const wb=useWorkbenchStore();
 const scanner = useScannerStore();
 const monitor = useMonitorStore();
 
@@ -20,6 +22,7 @@ const local = reactive({
 });
 
 watch(()=>settings.config.theme,theme=>{local.theme=theme;});
+watch(()=>settings.config.language,language=>{local.language=language;});
 const saving = ref(false);
 const msg = ref<string | null>(null);
 
@@ -97,6 +100,7 @@ function clearLog() {
           <option value="light">{{ t("light") }}</option>
         </select>
       </div>
+      <div class="form-row"><label for="settings-density">{{ t("uiDensity") }}</label><select id="settings-density" :value="wb.density" @change="wb.setDensity(($event.target as HTMLSelectElement).value as typeof wb.density)"><option value="compact">{{ t("uiCompact") }}</option><option value="standard">{{ t("uiStandard") }}</option><option value="comfort">{{ t("uiComfort") }}</option></select></div>
     </div>
 
     <div class="panel">
@@ -171,7 +175,7 @@ function clearLog() {
     </div>
 
     <div class="form-row">
-      <button class="primary" :disabled="saving" @click="save">{{ t("saveSettings") }}</button>
+      <button class="primary" :disabled="saving || settings.saving" @click="save">{{ t("saveSettings") }}</button>
       <span v-if="msg" class="msg">{{ msg }}</span>
     </div>
   </div>

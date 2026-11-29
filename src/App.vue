@@ -45,6 +45,7 @@ watch(
   (lang) => locale.set(lang),
   { immediate: true }
 );
+watch(()=>wb.density,value=>{document.documentElement.dataset.density=value;},{immediate:true});
 watch(
   () => settings.config.theme,
   () => applyTheme(),

@@ -37,6 +37,7 @@ const router = createRouter({
       name: "manual",
       component: () => import("@/views/ManualView.vue"),
     },
+    { path:"/gallery", name:"gallery", component:()=>import("@/views/ComponentGallery.vue") },
     {
       path: "/settings",
       name: "settings",
