@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { t } from "@/i18n";
+import { t, fcLabel } from "@/i18n";
 import { computed, nextTick, ref, watch } from "vue";
 
 import type { ExportFormat } from "@/types/ipc";
-import { FC_NAMES } from "@/types/ipc";
 import { useTrafficStore } from "@/stores/traffic";
 
 const traffic = useTrafficStore();
@@ -45,7 +44,7 @@ function time(ms: number): string {
 }
 
 function fcName(fc: number | null | undefined): string {
-  return fc == null ? "—" : (FC_NAMES[fc] ?? `0x${fc.toString(16)}`);
+  return fc == null ? "—" : fcLabel(fc);
 }
 
 function statusClass(status: string): string {

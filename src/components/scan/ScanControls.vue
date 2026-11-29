@@ -23,7 +23,6 @@ const statusText = computed<Record<string, string>>(() => ({
 <template>
   <div class="panel controls">
     <div class="controls-left">
-      <button v-if="scanner.canStart" class="primary" disabled>▶ {{ t("start") }}</button>
       <button v-if="scanner.isRunning" class="danger" @click="scanner.stop()">■ {{ t("stop") }}</button>
       <button v-if="scanner.isRunning" class="warn" @click="scanner.pause()">⏸ {{ t("pause") }}</button>
       <button v-if="scanner.isPaused" class="warn" @click="scanner.resume()">▶ {{ t("resume") }}</button>
@@ -46,6 +45,7 @@ const statusText = computed<Record<string, string>>(() => ({
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .controls-left,
@@ -53,6 +53,7 @@ const statusText = computed<Record<string, string>>(() => ({
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .status {

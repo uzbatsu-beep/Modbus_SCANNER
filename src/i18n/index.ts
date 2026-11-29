@@ -6,6 +6,24 @@
 import { useLocaleStore } from "@/stores/locale";
 
 const ru = {
+  uiNote: "Примечание",
+  uiAddressFrom: "Адрес от",
+  uiFc01: "Чтение дискретных выходов",
+  uiFc02: "Чтение дискретных входов",
+  uiFc03: "Чтение регистров хранения",
+  uiFc04: "Чтение входных регистров",
+  uiFc05: "Запись одного дискретного выхода",
+  uiFc06: "Запись одного регистра",
+  uiFc16: "Запись нескольких регистров",
+  uiBuildChannel: "Канал сборки",
+  uiBuildProfile: "Профиль компиляции",
+  uiBuildCommit: "Коммит",
+  uiBuildRun: "Номер сборки",
+  uiBuildTarget: "Целевая платформа",
+  uiBuildUnknown: "Не указано",
+  uiGalleryAddressHint: "Измени адрес или выбери тестовое значение. Запросы оборудованию не отправляются.",
+  uiInvalidRange: "Адреса должны быть целыми числами 0–65535; начало не больше конца.",
+  uiScanAdvice: "Рекомендации: RTU @9600 — таймаут 500–1000 мс; шина с 10+ устройствами — пауза 20–50 мс; IP — таймаут 200–500 мс, параллелизм 32–64.",
   navGallery: "Компоненты UI",
   uiDensity: "Плотность",
   uiCompact: "Компактная",
@@ -92,7 +110,7 @@ const ru = {
   noPorts: "— нет портов —",
   mode: "Режим",
   autoSettings: "Авто-поиск настроек",
-  autoSettingsHint: "свип baud / чётности (если настройки неизвестны)",
+  autoSettingsHint: "Перебор скорости и чётности (если настройки неизвестны)",
   autoDiscoveryHint:
     "Сначала опрашиваются 1, 2, 3, 4, 5, 10, 20, 100, 247 на каждом сочетании; после первого корректного ответа сканируется весь диапазон unit ID.",
   baud: "Скорость",
@@ -126,16 +144,16 @@ const ru = {
   strategy: "Стратегия",
   blockSize: "Размер блока (0 = авто)",
   scanAddresses: "Сканировать",
-  quickMode: "Quick — блоки, один сплит на 1/5",
-  balancedMode: "Balanced — 100 → 20 → 5 → регистры",
-  deepMode: "Deep — до одиночных регистров",
-  timeoutRules: "Timeouts не делятся; 3 подряд → стоп. Exception 01/03 → немедленный стоп.",
+  quickMode: "Быстро — блоки, одно деление на пятые части",
+  balancedMode: "Сбалансированный — 100 → 20 → 5 → регистры",
+  deepMode: "Глубокий — до одиночных регистров",
+  timeoutRules: "Блоки при таймауте не делятся; 3 подряд — остановка. Исключения 01/03 — немедленная остановка.",
 
   // Scan params
   scanParamsTitle: "Параметры сканирования",
   timeout: "Таймаут ответа, мс",
-  gap: "Пауза между req, мс",
-  retries: "Ретраев (до «нет ответа»)",
+  gap: "Пауза между запросами, мс",
+  retries: "Повторные попытки",
   ipConcurrency: "Параллелизм IP",
   otQuietMode: "OT Quiet Mode",
   otQuietHint: "До 2 Modbus-запросов/с и 2 TCP-подключений/с, один IP-worker; учитываются повторы и FC43. Не аварийный останов.",
@@ -145,7 +163,7 @@ const ru = {
   probeFcs: "FC зонда устройства",
   stopFirst: "Стоп после 1-го найден.",
   identify: "FC43 идентификация",
-  identifyHint: "запрос Vendor / Product / Revision после ответа устройства",
+  identifyHint: "Запрос производителя, продукта и версии после ответа устройства",
   tcpAdu: "Формат ADU (TCP)",
   mbap: "MBAP (стандартный Modbus TCP)",
   rtuOverTcp: "RTU over TCP (сырой кадр + CRC)",
@@ -371,6 +389,24 @@ const ru = {
 export type TranslationKey = keyof typeof ru;
 
 const en: Record<TranslationKey, string> = {
+  uiNote: "Note",
+  uiAddressFrom: "Address from",
+  uiFc01: "Read Coils",
+  uiFc02: "Read Discrete Inputs",
+  uiFc03: "Read Holding Registers",
+  uiFc04: "Read Input Registers",
+  uiFc05: "Write Single Coil",
+  uiFc06: "Write Single Register",
+  uiFc16: "Write Multiple Registers",
+  uiBuildChannel: "Build channel",
+  uiBuildProfile: "Compilation profile",
+  uiBuildCommit: "Commit",
+  uiBuildRun: "Build run",
+  uiBuildTarget: "Target",
+  uiBuildUnknown: "Not specified",
+  uiGalleryAddressHint: "Edit the address or choose a test value. No requests are sent to equipment.",
+  uiInvalidRange: "Addresses must be integers from 0–65535; start must not exceed end.",
+  uiScanAdvice: "Recommendations: RTU @9600 — timeout 500–1000 ms; bus with 10+ devices — gap 20–50 ms; IP — timeout 200–500 ms, concurrency 32–64.",
   navGallery: "UI components",
   uiDensity: "Density",
   uiCompact: "Compact",
@@ -722,4 +758,10 @@ const en: Record<TranslationKey, string> = {
 export function t(key: TranslationKey): string {
   const lang = useLocaleStore().lang;
   return (lang === "en" ? en : ru)[key] ?? key;
+}
+
+export function fcLabel(fc:number):string {
+ const keys:Partial<Record<number,TranslationKey>>={1:"uiFc01",2:"uiFc02",3:"uiFc03",4:"uiFc04",5:"uiFc05",6:"uiFc06",16:"uiFc16"};
+ const key=keys[fc]; const hex=fc.toString(16).toUpperCase().padStart(2,"0");
+ return key ? "FC"+hex+" — "+t(key) : "FC"+hex;
 }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { t } from "@/i18n";
+import FormField from "@/ui/FormField.vue";
+import FormGrid from "@/ui/FormGrid.vue";
 import { computed, reactive } from "vue";
 
 import type { ScanParams, ScanTarget } from "@/types/ipc";
@@ -39,40 +41,37 @@ function start() {
   <div class="panel">
     <div class="panel-title">{{ t("ipPanelTitle") }}</div>
 
-    <div class="form-row">
-      <label>{{ t("transport") }}</label>
-      <select v-model="form.kind" :disabled="scanner.isRunning">
+    <FormGrid class="">
+      <FormField :label='t("transport")'><select v-model="form.kind" :disabled="scanner.isRunning">
         <option value="tcp">TCP (MBAP)</option>
         <option value="udp">UDP (RTU-over-UDP)</option>
-      </select>
-    </div>
+      </select></FormField>
+    </FormGrid>
 
-    <div class="form-row">
+    <FormGrid class="">
       <label>IP: {{ t("from") }}</label>
       <input v-model="form.from" :placeholder="t('ipHint')" :disabled="scanner.isRunning" />
-      <label class="short">{{ t("to") }}</label>
-      <input v-model="form.to" :placeholder="t('ipToHint')" :disabled="scanner.isRunning" />
-    </div>
+      <FormField :label='t("to")'><input v-model="form.to" :placeholder="t('ipToHint')" :disabled="scanner.isRunning" /></FormField>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>{{ t("port") }}</label>
-      <input v-model.number="form.port" type="number" min="1" max="65535" :disabled="scanner.isRunning" />
+    <FormGrid class="">
+      <FormField :label='t("port")'><input v-model.number="form.port" type="number" min="1" max="65535" :disabled="scanner.isRunning" /></FormField>
       <span class="hint">{{ t("portStandardHint") }}</span>
-    </div>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>Примечание</label>
+    <FormGrid class="">
+      <label>{{ t("uiNote") }}</label>
       <span class="hint">
         {{ t("ipNote") }}
       </span>
-    </div>
+    </FormGrid>
 
-    <div class="form-row">
+    <FormGrid class="">
       <label />
       <button class="primary" :disabled="!canStart" @click="start">
         ▶ {{ t("scanNetwork") }}
       </button>
-    </div>
+    </FormGrid>
   </div>
 </template>
 

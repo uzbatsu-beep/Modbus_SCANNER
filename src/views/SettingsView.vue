@@ -54,6 +54,7 @@ async function loadProject() {
     projectMsg.value = `${t("errorPrefix")} ${e}`;
   }
 }
+const buildInfo = {channel:import.meta.env.VITE_BUILD_CHANNEL || "", commit:import.meta.env.VITE_BUILD_SHA || "", run:import.meta.env.VITE_BUILD_RUN || "", target:import.meta.env.VITE_BUILD_TARGET || ""};
 const appInfo = ref<{ name: string; version: string; debug: boolean } | null>(null);
 
 api.system.getAppInfo().then((i) => (appInfo.value = i)).catch(() => {});
@@ -158,10 +159,15 @@ function clearLog() {
       <div class="form-row">
         <label>{{ t("version") }}</label>
         <span v-if="appInfo" class="mono">
-          {{ appInfo.name }} v{{ appInfo.version }} {{ appInfo.debug ? "(debug)" : "(release)" }}
+          {{ appInfo.name }} v{{ appInfo.version }}
         </span>
       </div>
 
+      <div class="form-row"><label>{{ t("uiBuildChannel") }}</label><span class="mono">{{ buildInfo.channel || t("uiBuildUnknown") }}</span></div>
+      <div class="form-row"><label>{{ t("uiBuildProfile") }}</label><span class="mono">{{ appInfo ? (appInfo.debug ? "Debug" : "Release") : "—" }}</span></div>
+      <div class="form-row"><label>{{ t("uiBuildCommit") }}</label><span class="mono" :title="buildInfo.commit">{{ buildInfo.commit || t("uiBuildUnknown") }}</span></div>
+      <div class="form-row"><label>{{ t("uiBuildRun") }}</label><span class="mono">{{ buildInfo.run || t("uiBuildUnknown") }}</span></div>
+      <div class="form-row"><label>{{ t("uiBuildTarget") }}</label><span class="mono">{{ buildInfo.target || t("uiBuildUnknown") }}</span></div>
       <div class="form-row">
         <label>{{ t("logLevel") }}</label>
         <span class="mono">{{ "info,modbus_scanner_lib=debug" }}</span>

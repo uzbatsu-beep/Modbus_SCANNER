@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import { api } from "@/api/mod";
 import { t } from "@/i18n";
+import FormField from "@/ui/FormField.vue";
+import FormGrid from "@/ui/FormGrid.vue";
 import type {
   ParitySerde,
   ScanParams,
@@ -149,28 +151,26 @@ function start() {
   <div class="panel">
     <div class="panel-title">{{ t("scanPanelTitle") }}</div>
 
-    <div class="form-row">
-      <label>{{ t("port") }}</label>
-      <select v-model="form.port_name" :disabled="scanner.isRunning">
+    <FormGrid class="">
+      <FormField :label='t("port")'><select v-model="form.port_name" :disabled="scanner.isRunning">
         <option v-for="p in serial.ports" :key="p.port_name" :value="p.port_name">
           {{ p.port_name }} ({{ p.port_type }}{{ p.product ? " · " + p.product : "" }})
         </option>
         <option v-if="serial.ports.length === 0" value="">{{ t("noPorts") }}</option>
-      </select>
+      </select></FormField>
       <button :disabled="testing || scanner.isRunning" @click="serial.refresh()">↻</button>
       <button :disabled="testing || scanner.isRunning || !form.port_name || autoSweep" @click="testPort(false)">{{ t("serialPortTest") }}</button>
       <span v-if="testResult" class="test-result">{{ testResult }}</span>
-    </div>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>{{ t("mode") }}</label>
-      <select v-model="form.mode" :disabled="scanner.isRunning">
+    <FormGrid class="">
+      <FormField :label='t("mode")'><select v-model="form.mode" :disabled="scanner.isRunning">
         <option value="rtu">RTU (binary + CRC-16)</option>
         <option value="ascii">ASCII (hex + LRC)</option>
-      </select>
-    </div>
+      </select></FormField>
+    </FormGrid>
 
-    <div class="form-row">
+    <FormGrid class="">
       <label>{{ t("autoSettings") }}</label>
       <label class="check">
         <input type="checkbox" v-model="autoSweep" :disabled="scanner.isRunning" />
@@ -180,10 +180,10 @@ function start() {
         {{ t("autoDiscoveryHint1") }}
         {{ t("autoDiscoveryHint2") }}
       </span>
-    </div>
+    </FormGrid>
 
-    <div v-if="autoSweep" class="form-row sweep-options">
-      <label>Baud</label>
+    <FormGrid v-if="autoSweep" class=" sweep-options">
+      <label>{{ t("baud") }}</label>
       <label v-for="b in BAUD_RATES" :key="b" class="check">
         <input
           type="checkbox"
@@ -193,9 +193,9 @@ function start() {
         />
         {{ b }}
       </label>
-    </div>
+    </FormGrid>
 
-    <div v-if="autoSweep" class="form-row sweep-options">
+    <FormGrid v-if="autoSweep" class=" sweep-options">
       <label>{{ t("parity") }}</label>
       <label v-for="p in parityOptions" :key="p" class="check">
         <input
@@ -207,57 +207,45 @@ function start() {
         {{ p === "none" ? "N (8N1)" : p === "even" ? "E (8E1)" : "O (8O1)" }}
       </label>
       <span class="hint">{{ t("recommendedTimeout") }}</span>
-    </div>
+    </FormGrid>
 
-    <div class="form-row" :class="{ dimmed: autoSweep }">
-      <label>{{ t("baud") }}</label>
-      <select v-model.number="form.baud_rate" :disabled="scanner.isRunning || autoSweep">
+    <FormGrid class="" :class="{ dimmed: autoSweep }">
+      <FormField :label='t("baud")'><select v-model.number="form.baud_rate" :disabled="scanner.isRunning || autoSweep">
         <option v-for="b in BAUD_RATES" :key="b" :value="b">{{ b }}</option>
-      </select>
-      <label class="short">{{ t("dataBits") }}</label>
-      <select v-model="form.data_bits" :disabled="scanner.isRunning || autoSweep">
+      </select></FormField>
+      <FormField :label='t("dataBits")'><select v-model="form.data_bits" :disabled="scanner.isRunning || autoSweep">
         <option value="eight">8</option>
         <option value="seven">7</option>
-      </select>
-      <label class="short">{{ t("parity") }}</label>
-      <select v-model="form.parity" :disabled="scanner.isRunning || autoSweep">
+      </select></FormField>
+      <FormField :label='t("parity")'><select v-model="form.parity" :disabled="scanner.isRunning || autoSweep">
         <option value="none">N</option>
         <option value="even">E</option>
         <option value="odd">O</option>
-      </select>
-      <label class="short">{{ t("stopBits") }}</label>
-      <select v-model="form.stop_bits" :disabled="scanner.isRunning || autoSweep">
+      </select></FormField>
+      <FormField :label='t("stopBits")'><select v-model="form.stop_bits" :disabled="scanner.isRunning || autoSweep">
         <option value="one">1</option>
         <option value="two">2</option>
-      </select>
-    </div>
+      </select></FormField>
+    </FormGrid>
 
-    <div class="form-row sweep-options">
+    <FormGrid class=" sweep-options">
       <label>{{ t("serialCommunicationTest") }}</label>
-      <label class="short">Unit ID</label>
-      <input v-model.number="diagnostic.unit_id" type="number" min="1" max="247" :disabled="testing || scanner.isRunning || autoSweep" />
-      <label class="short">FC</label>
-      <select v-model.number="diagnostic.function" :disabled="testing || scanner.isRunning || autoSweep">
+      <FormField label="Unit ID"><input v-model.number="diagnostic.unit_id" type="number" min="1" max="247" :disabled="testing || scanner.isRunning || autoSweep" /></FormField>
+      <FormField label="FC"><select v-model.number="diagnostic.function" :disabled="testing || scanner.isRunning || autoSweep">
         <option v-for="fc in [1,2,3,4]" :key="fc" :value="fc">FC0{{ fc }}</option>
-      </select>
-      <label class="short">{{ t("address") }}</label>
-      <input v-model.number="diagnostic.address" type="number" min="0" max="65535" :disabled="testing || scanner.isRunning || autoSweep" />
-      <label class="short">{{ t("quantity") }}</label>
-      <input v-model.number="diagnostic.quantity" type="number" min="1" :max="diagnosticMax" :disabled="testing || scanner.isRunning || autoSweep" />
-      <label class="short">{{ t("timeout") }}</label>
-      <input v-model.number="diagnostic.timeout_ms" type="number" min="50" max="10000" :disabled="testing || scanner.isRunning || autoSweep" />
+      </select></FormField>
+      <FormField :label='t("address")'><input v-model.number="diagnostic.address" type="number" min="0" max="65535" :disabled="testing || scanner.isRunning || autoSweep" /></FormField>
+      <FormField :label='t("quantity")'><input v-model.number="diagnostic.quantity" type="number" min="1" :max="diagnosticMax" :disabled="testing || scanner.isRunning || autoSweep" /></FormField>
+      <FormField :label='t("timeout")'><input v-model.number="diagnostic.timeout_ms" type="number" min="50" max="10000" :disabled="testing || scanner.isRunning || autoSweep" /></FormField>
       <button :disabled="testing || scanner.isRunning || !form.port_name || autoSweep || !validDiagnostic" @click="testPort(true)">{{ t("serialCommunicationTest") }}</button>
-    </div>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>{{ t("unitRange") }}</label>
-      <input v-model.number="form.unit_from" type="number" min="1" max="247" :disabled="scanner.isRunning" />
-      <span>—</span>
-      <input v-model.number="form.unit_to" type="number" min="1" max="247" :disabled="scanner.isRunning" />
+    <FormGrid class="">
+      <FormField :label='t("unitRange")'><input v-model.number="form.unit_from" type="number" min="1" max="247" :disabled="scanner.isRunning" /></FormField><FormField :label='t("to")'><input v-model.number="form.unit_to" type="number" min="1" max="247" :disabled="scanner.isRunning" /></FormField>
       <span class="hint">{{ t("broadcastHint") }}</span>
-    </div>
+    </FormGrid>
 
-    <div class="form-row">
+    <FormGrid class="">
       <label />
       <button class="primary" :disabled="!canStart" @click="start">
         <template v-if="autoSweep">
@@ -267,7 +255,7 @@ function start() {
           ▶ {{ t("scanBus") }} ({{ form.unit_to - form.unit_from + 1 }} {{ t("addresses") }})
         </template>
       </button>
-    </div>
+    </FormGrid>
   </div>
 </template>
 

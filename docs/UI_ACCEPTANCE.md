@@ -33,3 +33,6 @@ Retain [transport acceptance](CROSS_TOOL_FIELD_ACCEPTANCE.md) separately. No new
 See [workspace contract](UI_WORKSPACE_MODEL.md) and [preview](WINDOWS_PREVIEW.md).
 ## First Preview feedback — .02.A–B (NOT RUN)
 UI-A20: one header, all tools reachable from left panel, restore hidden panels, no dead help/duplicate top navigation. UI-A21: RU/ENG immediate visible labels, restart persistence, no communication restart. UI-A22: both themes, three densities, Gallery validation and keyboard focus, no device requests; verify on exact Windows Preview at 1024x640 and larger. Technical labels further audited in .02.E.
+
+## Visual acceptance evidence 2026-11-29
+Maintainer screenshot series and checked V-11 checklist: language/theme/density/layout restoration and no automatic exchange reported. Preview-versus-stable isolation not tested. Gallery 65535 → FFFF, 65536/-1/abc rejected, three densities and Tab verified by user. Empty views and traffic observed; populated device/register/trend data not tested. V-10 partial: label/control wrapping and viewport-dependent columns identified. V-12 hardware regression NOT RUN. Follow-up: workspace width independent of viewport, atomic labels, active controls, RU/ENG, neutral stopped vs red fault, Preview metadata, no startup exchange. No hardware PASS claimed.

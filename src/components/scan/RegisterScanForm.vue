@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { t } from "@/i18n";
+import { t, fcLabel } from "@/i18n";
+import FormField from "@/ui/FormField.vue";
+import FormGrid from "@/ui/FormGrid.vue";
 import { computed, reactive } from "vue";
 
 import type { ManualTarget, RegisterScanMode, ScanTarget } from "@/types/ipc";
-import { FC_NAMES } from "@/types/ipc";
 import { useDevicesStore } from "@/stores/devices";
 import { useScannerStore } from "@/stores/scanner";
 
@@ -27,11 +28,11 @@ const form = reactive({
 });
 
 const isSerial = computed(() => form.kind === "rtu" || form.kind === "ascii");
+const validRange = computed(()=>Number.isInteger(form.start)&&Number.isInteger(form.end)&&form.start>=0&&form.end<=65535&&form.start<=form.end);
 const canStart = computed(
   () =>
     form.endpoint.trim().length > 0 &&
-    form.start <= form.end &&
-    form.end <= 65535 &&
+    validRange.value &&
     scanner.canStart
 );
 
@@ -69,6 +70,7 @@ function target(): ManualTarget {
 }
 
 function start() {
+  if (!canStart.value) return;
   emit("start", {
     type: "register_scan",
     scan: {
@@ -87,69 +89,59 @@ function start() {
   <div class="panel">
     <div class="panel-title">{{ t("regScanTitle") }}</div>
 
-    <div class="form-row">
-      <label>{{ t("transport") }}</label>
-      <select v-model="form.kind" :disabled="scanner.isRunning">
+    <FormGrid class="">
+      <FormField :label='t("transport")'><select v-model="form.kind" :disabled="scanner.isRunning">
         <option value="tcp">TCP</option>
         <option value="udp">UDP</option>
         <option value="rtu">RTU (serial)</option>
         <option value="ascii">ASCII (serial)</option>
-      </select>
-      <label class="short">{{ t("unit") }}</label>
-      <input v-model.number="form.unit_id" type="number" min="0" max="255" :disabled="scanner.isRunning" />
+      </select></FormField>
+      <FormField :label='t("unit")'><input v-model.number="form.unit_id" type="number" min="0" max="255" :disabled="scanner.isRunning" /></FormField>
       <button v-if="devices.selected" :disabled="scanner.isRunning" @click="useSelected">
         {{ t("fromSelected") }}
       </button>
-    </div>
+    </FormGrid>
 
-    <div v-if="!isSerial" class="form-row">
-      <label>{{ t("host") }}</label>
-      <input v-model="form.endpoint" placeholder="192.168.1.1" :disabled="scanner.isRunning" />
-      <label class="short">Порт</label>
-      <input v-model.number="form.port" type="number" min="1" max="65535" :disabled="scanner.isRunning" />
-    </div>
+    <FormGrid v-if="!isSerial" class="">
+      <FormField :label='t("host")'><input v-model="form.endpoint" placeholder="192.168.1.1" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("port")'><input v-model.number="form.port" type="number" min="1" max="65535" :disabled="scanner.isRunning" /></FormField>
+    </FormGrid>
 
-    <div v-else class="form-row">
-      <label>{{ t("port") }}</label>
-      <input v-model="form.serial_port" placeholder="COM3" :disabled="scanner.isRunning" />
-      <label class="short">{{ t("baud") }}</label>
-      <input v-model.number="form.baud_rate" type="number" :disabled="scanner.isRunning" />
-    </div>
+    <FormGrid v-else class="">
+      <FormField :label='t("port")'><input v-model="form.serial_port" placeholder="COM3" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("baud")'><input v-model.number="form.baud_rate" type="number" :disabled="scanner.isRunning" /></FormField>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>{{ t("function") }}</label>
-      <select v-model.number="form.function" :disabled="scanner.isRunning">
-        <option :value="0x01">{{ FC_NAMES[0x01] }}</option>
-        <option :value="0x02">{{ FC_NAMES[0x02] }}</option>
-        <option :value="0x03">{{ FC_NAMES[0x03] }}</option>
-        <option :value="0x04">{{ FC_NAMES[0x04] }}</option>
-      </select>
-      <label class="short">Адрес от</label>
-      <input v-model.number="form.start" type="number" min="0" max="65535" :disabled="scanner.isRunning" />
-      <label class="short">{{ t("to") }}</label>
-      <input v-model.number="form.end" type="number" min="0" max="65535" :disabled="scanner.isRunning" />
-    </div>
+    <FormGrid class="">
+      <FormField :label='t("function")'><select v-model.number="form.function" :disabled="scanner.isRunning">
+        <option :value="0x01">{{ fcLabel(0x01) }}</option>
+        <option :value="0x02">{{ fcLabel(0x02) }}</option>
+        <option :value="0x03">{{ fcLabel(0x03) }}</option>
+        <option :value="0x04">{{ fcLabel(0x04) }}</option>
+      </select></FormField>
+      <FormField :label='t("uiAddressFrom")'><input v-model.number="form.start" type="number" min="0" max="65535" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("to")'><input v-model.number="form.end" type="number" min="0" max="65535" :disabled="scanner.isRunning" /></FormField>
+    </FormGrid>
 
-    <div class="form-row">
-      <label>{{ t("strategy") }}</label>
-      <select v-model="form.mode" :disabled="scanner.isRunning">
+    <FormGrid class="">
+      <FormField :label='t("strategy")'><select v-model="form.mode" :disabled="scanner.isRunning">
         <option value="quick">{{ t("quickMode") }}</option>
         <option value="balanced">{{ t("balancedMode") }}</option>
         <option value="deep">{{ t("deepMode") }}</option>
-      </select>
-      <label class="short">{{ t("blockSize") }}</label>
-      <input v-model.number="form.batch" type="number" min="0" max="2000" :disabled="scanner.isRunning" />
-    </div>
+      </select></FormField>
+      <FormField :label='t("blockSize")'><input v-model.number="form.batch" type="number" min="0" max="2000" :disabled="scanner.isRunning" /></FormField>
+    </FormGrid>
 
-    <div class="form-row">
+    <FormGrid class="">
       <label />
       <button class="primary" :disabled="!canStart" @click="start">
-        ▶ {{ t("scanAddresses") }} {{ form.end - form.start + 1 }} {{ t("addresses") }}
+        ▶ {{ t("scanAddresses") }} {{ validRange ? form.end - form.start + 1 : "—" }} {{ t("addresses") }}
       </button>
+      <span v-if="!validRange" role="alert" class="ui-field-error">{{ t("uiInvalidRange") }}</span>
       <span class="hint">
         {{ t("timeoutRules") }}
       </span>
-    </div>
+    </FormGrid>
   </div>
 </template>
 
