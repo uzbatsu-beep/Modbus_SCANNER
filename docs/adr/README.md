@@ -26,3 +26,5 @@ ADR-007 — Prototype schema break (maintainer-approved 2026-11-26): no legacy m
 - [ADR-012 — Modular Engineering Workbench UI](012-modular-engineering-ui.md): approved direction and W-01–W-16 workspace contract.
 
 - [ADR-013 — Windows Preview channel](013-windows-preview.md): separate rapid visual builds, no release promotion.
+
+- [ADR-014 — Engineering Inputs & Component Library](014-engineering-inputs.md): EI-01–EI-12 approved, staged implementation.

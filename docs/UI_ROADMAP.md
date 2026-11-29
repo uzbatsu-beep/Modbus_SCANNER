@@ -33,3 +33,17 @@ Approved: UI-001 Activity Bar / Project Explorer (.05–.07), UI-002 context ins
 
 ## Post-PR #29 correction (approved 2026-11-29)
 UI-017 semantic button hover/active/focus and UI-018 scan outcome distinction in a bounded corrective PR before .02.D. CG acceptance 27/28; corrective visual rerun pending. Global and local scanner controls intentionally retained, not duplicate navigation to remove. .02.D full Engineering Inputs and component APIs remain separate for detailed agreement. See [acceptance](UI_ACCEPTANCE.md).
+
+## UI-ARCH.02.D — approved 2026-11-29
+All EI-01–EI-12 accepted; see [ADR-014](adr/014-engineering-inputs.md).
+
+| Stage | Scope | Exit gate |
+|---|---|---|
+| .02.D.A | Basic Components + strict integer validation + Gallery | Existing Gallery behavior preserved; offline regressions, CI and Windows Preview review |
+| .02.D.B | Engineering Inputs + HEX editor | Explicit address base and FC context, boundary/invalid tests |
+| .02.D.C | Communication Components | Seven-mode offline matrix; no silent downgrade, separate timeout and serial drafts |
+| .02.D.D | Scanner/Manual pilot integration | Typed request validation, no regressions, Windows Preview acceptance |
+| .02.E | Broader screen migration | Parity and documented remaining limitations |
+| .02.F | Regression and Windows acceptance | Exact-build evidence |
+
+Each stage requires review before merge; PR numbering allocated by GitHub. D.A is the only implementation authorized to start now. Keep UI-010 in B.4; keep global and local Stop/Pause/Resume.
