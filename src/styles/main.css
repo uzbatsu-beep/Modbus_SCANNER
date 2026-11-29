@@ -245,13 +245,14 @@ table.data tr.selected td {
   margin-right: 6px;
 }
 
-.status-dot.idle { background: var(--fg-dim); }
-.status-dot.preparing { background: var(--warn); }
-.status-dot.running { background: var(--accent); animation: pulse 1s infinite; }
-.status-dot.paused { background: var(--warn); }
-.status-dot.stopped { background: var(--error); }
-.status-dot.finished { background: var(--ok); }
-.status-dot.failed { background: var(--error); }
+.status-dot.idle { background: var(--status-neutral); }
+.status-dot.preparing { background: var(--status-pending); }
+.status-dot.running { background: var(--status-running); animation: pulse 1s infinite; }
+.status-dot.paused { background: var(--status-pending); }
+.status-dot.stopping { background: var(--status-pending); }
+.status-dot.stopped { background: var(--status-neutral); }
+.status-dot.finished { background: var(--status-success); }
+.status-dot.failed { background: var(--status-fault); }
 
 @keyframes pulse {
   50% { opacity: 0.4; }
@@ -383,3 +384,15 @@ button:focus-visible,a:focus-visible,summary:focus-visible,[role="separator"]:fo
 .wb-workspace button,.wb-workspace select,.wb-workspace input:not([type="checkbox"]):not([type="radio"]){min-height:var(--ui-control)}
 .wb-workspace table.data td,.wb-workspace table.data th{height:var(--ui-row);padding:var(--ui-row-pad) 6px}
 input:focus-visible,select:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-2px}
+
+/* Atomic field units wrap together, independent of viewport. */
+.ui-form-grid{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ui-space);margin-bottom:var(--ui-space);min-width:0}
+.ui-form-field{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--ui-space);min-width:0;max-width:100%;color:var(--fg-dim);font-size:var(--ui-font)}
+.ui-field-label{min-width:0;overflow-wrap:anywhere}
+.ui-field-control{display:inline-flex;min-width:0;max-width:100%}
+.ui-field-control input,.ui-field-control select{box-sizing:border-box;min-width:0;max-width:100%}
+.ui-form-grid>.hint,.ui-form-grid>.ui-field-error{flex-basis:100%;overflow-wrap:anywhere}
+.ui-form-grid>.check{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.ui-form-group{min-width:0;border:1px solid var(--border);border-radius:var(--ui-radius);padding:var(--ui-space);margin:0}
+.ui-field-error{color:var(--error);font-size:var(--ui-font)}
+.scan-view .ui-form-grid>button{max-width:100%;white-space:normal}

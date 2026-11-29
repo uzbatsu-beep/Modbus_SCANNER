@@ -33,3 +33,5 @@
 :root[data-theme="light"]{color-scheme:light}
 :root[data-density="standard"]{--ui-row:32px;--ui-control:34px;--ui-space:8px;--ui-font:13px;--ui-row-pad:6px}
 :root[data-density="comfort"]{--ui-row:42px;--ui-control:42px;--ui-space:10px;--ui-font:14px;--ui-row-pad:10px}
+
+:root{--status-neutral:var(--fg-dim);--status-running:var(--ok);--status-pending:var(--warn);--status-success:var(--ok);--status-fault:var(--error)}

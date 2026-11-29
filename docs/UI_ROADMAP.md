@@ -27,3 +27,6 @@ Parallel build infrastructure approved for rapid review. [Windows Preview](WINDO
 
 ## UI-ARCH.02 sequence
 .A–B token extraction, left tool navigation, RU/ENG and Component Gallery; .C basic components; .D engineering controls; .E migration; .F regressions and Windows acceptance. Review via [Windows Preview](WINDOWS_PREVIEW.md). W-01–W-16 runtime and C.4/B.3/B.4 remain separate.
+
+## UI-ARCH.02.C — visual acceptance corrections (2026-11-29)
+Approved: UI-001 Activity Bar / Project Explorer (.05–.07), UI-002 context inspector (.05.D), UI-003 redundant Results navigation after .05, UI-004 responsive Scanner, UI-005 remove disabled Start placeholder, UI-006 RU/ENG audit (.02.C–E), UI-007 typography and contrast (.02.C–F), UI-008 Gallery grows with shared components, UI-009 Scanner log migration to Bottom Dock (.02.E; preserve access/history), UI-011 build metadata, UI-012 engineering fields (.02.D), UI-013 atomic fields, UI-014 container queries, UI-016 lifecycle colors. UI-015 validation feedback to be extended in .02.D; UI-010 sequence/timing audit B.4. Initial implementation uses FormField/Grid/Group, Scanner layout at workspace widths 950/1350 CSS px and semantic status colors. Full migration, contrast measurements, Gallery expansion, metadata and runtime QA remain open until verified.

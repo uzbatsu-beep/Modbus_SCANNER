@@ -34,14 +34,10 @@ async function start(target: ScanTarget) {
     <ScanControls />
 
     <div class="scan-grid">
-      <div class="scan-forms">
-        <ScanFormSerial :params="params" @start="start" />
-        <ScanFormIp :params="params" @start="start" />
-        <RegisterScanForm @start="start" />
-      </div>
-      <div class="scan-params">
-        <ScanParamsForm v-model="params" />
-      </div>
+      <ScanFormSerial :params="params" @start="start" />
+      <ScanFormIp :params="params" @start="start" />
+      <RegisterScanForm @start="start" />
+      <div class="scan-params"><ScanParamsForm v-model="params" /></div>
     </div>
 
     <LogPanel />
@@ -49,15 +45,10 @@ async function start(target: ScanTarget) {
 </template>
 
 <style scoped>
-.scan-grid {
-  display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-  gap: 12px;
-}
-
-@media (max-width: 1100px) {
-  .scan-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.scan-view{container:scanner / inline-size;min-width:0}
+.scan-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ui-space);align-items:start}
+.scan-grid>*{min-width:0}
+.scan-params{grid-column:1/-1}
+@container scanner (min-width:950px){.scan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container scanner (min-width:1350px){.scan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>

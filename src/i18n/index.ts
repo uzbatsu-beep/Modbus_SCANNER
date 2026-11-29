@@ -6,6 +6,7 @@
 import { useLocaleStore } from "@/stores/locale";
 
 const ru = {
+  uiScanAdvice: "Рекомендации: RTU @9600 — таймаут 500–1000 мс; шина с 10+ устройствами — пауза 20–50 мс; IP — таймаут 200–500 мс, параллелизм 32–64.",
   navGallery: "Компоненты UI",
   uiDensity: "Плотность",
   uiCompact: "Компактная",
@@ -92,7 +93,7 @@ const ru = {
   noPorts: "— нет портов —",
   mode: "Режим",
   autoSettings: "Авто-поиск настроек",
-  autoSettingsHint: "свип baud / чётности (если настройки неизвестны)",
+  autoSettingsHint: "Перебор скорости и чётности (если настройки неизвестны)",
   autoDiscoveryHint:
     "Сначала опрашиваются 1, 2, 3, 4, 5, 10, 20, 100, 247 на каждом сочетании; после первого корректного ответа сканируется весь диапазон unit ID.",
   baud: "Скорость",
@@ -126,16 +127,16 @@ const ru = {
   strategy: "Стратегия",
   blockSize: "Размер блока (0 = авто)",
   scanAddresses: "Сканировать",
-  quickMode: "Quick — блоки, один сплит на 1/5",
-  balancedMode: "Balanced — 100 → 20 → 5 → регистры",
-  deepMode: "Deep — до одиночных регистров",
-  timeoutRules: "Timeouts не делятся; 3 подряд → стоп. Exception 01/03 → немедленный стоп.",
+  quickMode: "Быстро — блоки, одно деление на пятые части",
+  balancedMode: "Сбалансированный — 100 → 20 → 5 → регистры",
+  deepMode: "Глубокий — до одиночных регистров",
+  timeoutRules: "Блоки при таймауте не делятся; 3 подряд — остановка. Исключения 01/03 — немедленная остановка.",
 
   // Scan params
   scanParamsTitle: "Параметры сканирования",
   timeout: "Таймаут ответа, мс",
-  gap: "Пауза между req, мс",
-  retries: "Ретраев (до «нет ответа»)",
+  gap: "Пауза между запросами, мс",
+  retries: "Повторные попытки",
   ipConcurrency: "Параллелизм IP",
   otQuietMode: "OT Quiet Mode",
   otQuietHint: "До 2 Modbus-запросов/с и 2 TCP-подключений/с, один IP-worker; учитываются повторы и FC43. Не аварийный останов.",
@@ -145,7 +146,7 @@ const ru = {
   probeFcs: "FC зонда устройства",
   stopFirst: "Стоп после 1-го найден.",
   identify: "FC43 идентификация",
-  identifyHint: "запрос Vendor / Product / Revision после ответа устройства",
+  identifyHint: "Запрос производителя, продукта и версии после ответа устройства",
   tcpAdu: "Формат ADU (TCP)",
   mbap: "MBAP (стандартный Modbus TCP)",
   rtuOverTcp: "RTU over TCP (сырой кадр + CRC)",
@@ -371,6 +372,7 @@ const ru = {
 export type TranslationKey = keyof typeof ru;
 
 const en: Record<TranslationKey, string> = {
+  uiScanAdvice: "Recommendations: RTU @9600 — timeout 500–1000 ms; bus with 10+ devices — gap 20–50 ms; IP — timeout 200–500 ms, concurrency 32–64.",
   navGallery: "UI components",
   uiDensity: "Density",
   uiCompact: "Compact",
