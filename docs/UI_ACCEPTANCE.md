@@ -47,7 +47,7 @@ Maintainer evidence: Windows Preview head ac2ce70901535141c01594bf1181543ddb8e15
 | UI-018.R1 | Completed scan with 8 errors shows amber dot and localized finished-with-errors in Scanner and StatusBar; stopped remains neutral, failed red; no final result yet remains neutral |
 | UI-018.R2 | Completed scan with zero errors shows green; Pause/Resume/Stop remain available globally and locally as appropriate; no change to lifecycle |
 
-## .02.D.A — initial component acceptance (NOT RUN)
+## .02.D.A — initial component acceptance (completed 2026-11-29)
 | ID | Criterion |
 |---|---|
 | DA-01 | Primary/secondary/warning/danger default, hover, active, keyboard focus in both themes |
@@ -59,3 +59,26 @@ Maintainer evidence: Windows Preview head ac2ce70901535141c01594bf1181543ddb8e15
 | DA-07 | Existing CI, Windows QA and exact SHA Windows Preview; record visual review separately |
 
 No physical acceptance or release claimed. D.B–D.D criteria to be expanded in corresponding PRs.
+
+
+### PR #31 — D.A acceptance evidence (2026-11-29)
+
+Maintainer tested Windows Preview x64 v1.0.1, build 10.1, source SHA `18e0c6b7f016420d14d2d5d2be9b8922e2d8ac71`. PR merged by maintainer at `239dca6e4e1ccee2c48d8edb62c596d840cd0923`. Evidence applies to the tested Preview, not a subsequent merge build. [PR acceptance log](https://github.com/uzbatsu-beep/Modbus_SCANNER/pull/31#issuecomment-7257715241). Windows/WebView2 version, DPI, viewport and downloaded ZIP checksum not supplied.
+
+| ID | Result | Evidence / scope |
+|---|---|---|
+| DA-01 | PASS | Maintainer confirmed both themes, hover/active/focus and counter actions; primary increments, secondary/warning/danger reset. |
+| DA-02 | PASS 7/7 | Disabled/loading mouse and keyboard blocking, loading text, recovery and both themes. |
+| DA-03 | PASS 10/10 | Native controls and keyboard; Select coverage limited to FC03/FC04 demo options. Full context-specific FC coverage in D.B. |
+| DA-04 | PASS 12/12 | Valid 0/8193/65535, invalid 65536/-1/abc/empty/1.5/1e3/12abc; recovery and no silent correction. |
+| DA-05 | PASS 10/10 | Six theme/density pairs, both locale switches, narrow and restored workspace. No issues reported. |
+| DA-06 | PASS 3/3 (targeted) | Maintainer observed unchanged Traffic/Events counters and no scan launched by Gallery actions. Scanner command code unchanged in PR #31; global/local command runtime retest excluded, not claimed as newly tested. |
+| DA-07 | PASS | CI, Windows QA and Preview successful on tested source SHA. |
+
+CI [46269990304](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46269990304): Frontend, Governance and Windows Backend success; native Linux/macOS skipped per Windows-first policy. [Windows QA 46269990256](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46269990256) success. [Preview 46271064073](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46271064073) success; artifact `15313919576`, `modbus-scanner-v1.0.1-windows-preview-x64-18e0c6b7f016-r10-a1`.
+
+D.A acceptance: 7/7 groups accepted within stated scope. No physical transport acceptance or official release claimed. Earlier UI-018 runtime and full Windows acceptance obligations remain separate.
+
+### Proposed regression policy refinement
+
+Record each completed block immediately in the PR discussion, tied to exact tested SHA/build and evidence; consolidate into this document at stage closure. Reuse confirmed results on unchanged builds; select regression tests based on impacted code when a new build changes behavior. Prefer automatic architecture checks for primitive/Gallery dependency boundaries (no communication IPC), with targeted manual isolation checks only when relevant dependencies change. This is a proposed follow-up improvement, not implemented by this documentation change. Full theme/density matrix remains appropriate for shared token/layout changes and final Windows acceptance. Do not treat unchanged counters in one scenario as universal proof of IPC isolation.
