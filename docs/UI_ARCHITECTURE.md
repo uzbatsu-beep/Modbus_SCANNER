@@ -48,3 +48,6 @@ Preserve existing workflows, explicit Manual write/raw confirmation, read-only d
 
 ## Preview channel
 [Windows Preview](WINDOWS_PREVIEW.md) enables rapid branch-level visual feedback; no installer/release or QA equivalence. UI-ARCH.01 remains documentation; preview is separate build infrastructure.
+
+## Approved engineering input boundary
+See [ADR-014](adr/014-engineering-inputs.md). Feature views depend on shared engineering components and native-control primitives; both may depend on pure domain validators. No reverse dependency or IPC from primitives. Preserve drafts separately from validated values. Existing folder migration is incremental, not wholesale.

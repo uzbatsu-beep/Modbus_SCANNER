@@ -6,6 +6,12 @@
 import { useLocaleStore } from "@/stores/locale";
 
 const ru = {
+  uiLoading: "Выполняется",
+  uiWarningSample: "Предупреждение (пример)",
+  uiEmptySample: "Пусто",
+  uiControlStates: "Состояния компонентов",
+  uiTextSample: "Текстовое поле",
+  uiLoadingSample: "Имитировать выполнение",
   uiNote: "Примечание",
   uiAddressFrom: "Адрес от",
   uiFc01: "Чтение дискретных выходов",
@@ -391,6 +397,12 @@ const ru = {
 export type TranslationKey = keyof typeof ru;
 
 const en: Record<TranslationKey, string> = {
+  uiLoading: "Loading",
+  uiWarningSample: "Warning (sample)",
+  uiEmptySample: "Empty",
+  uiControlStates: "Component states",
+  uiTextSample: "Text input",
+  uiLoadingSample: "Simulate loading",
   uiNote: "Note",
   uiAddressFrom: "Address from",
   uiFc01: "Read Coils",

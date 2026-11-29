@@ -49,3 +49,18 @@ test("scanner presentation separates lifecycle from terminal outcome",()=>{
  assert.equal(scanPresentation("finished",null),"finished-unknown");
  assert.equal(scanPresentation("finished",{status:"running",errors:0}),"finished-unknown");
 });
+
+import {parseIntegerDraft} from "../src/domain/validation/integer.ts";
+test("integer drafts preserve strict decimal syntax and uint16 boundaries",()=>{
+ for(const [raw,value] of [["0",0],["8193",8193],["65535",65535],["0001",1]])assert.deepEqual(parseIntegerDraft(raw,0,65535),{ok:true,value});
+ for(const raw of ["65536","-1","999999999999999999999"])assert.deepEqual(parseIntegerDraft(raw,0,65535),{ok:false,error:"range"});
+ for(const raw of ["abc","12abc","1.5","1e3","0x20","+1"," 1","1 ","-"])assert.deepEqual(parseIntegerDraft(raw,0,65535),{ok:false,error:"syntax"});
+ assert.deepEqual(parseIntegerDraft("",0,65535),{ok:false,error:"required"});
+});
+test("integer validation accepts signed context, rejects bad configuration",()=>{
+ assert.deepEqual(parseIntegerDraft("-32768",-32768,32767),{ok:true,value:-32768});
+ assert.deepEqual(parseIntegerDraft("-0",0,65535),{ok:true,value:0});
+ assert.deepEqual(parseIntegerDraft("0",1,65535),{ok:false,error:"range"});
+ assert.throws(()=>parseIntegerDraft("1",2,1),RangeError);
+ assert.throws(()=>parseIntegerDraft("1",0,Infinity),RangeError);
+});
