@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { t } from "@/i18n";
 import { computed } from "vue";
+import { scanPresentation } from "@/types/uiFoundation";
 
 import { useScannerStore } from "@/stores/scanner";
 import { useDevicesStore } from "@/stores/devices";
@@ -8,6 +9,7 @@ import { useDevicesStore } from "@/stores/devices";
 const scanner = useScannerStore();
 const devices = useDevicesStore();
 
+const presentation = computed(() => scanPresentation(scanner.status, scanner.progress));
 const statusText = computed<Record<string, string>>(() => ({
   idle: t("statusIdle"),
   preparing: t("statusPreparing"),
@@ -16,7 +18,9 @@ const statusText = computed<Record<string, string>>(() => ({
   stopping: t("statusStopping"),
   stopped: t("statusStopped"),
   finished: t("statusFinished"),
-  failed: t("startFailed"),
+  "finished-with-errors": t("statusFinishedWithErrors"),
+  "finished-unknown": t("statusFinishedUnknown"),
+  failed: t("statusFailed"),
 }));
 </script>
 
@@ -29,7 +33,7 @@ const statusText = computed<Record<string, string>>(() => ({
       <button v-if="!scanner.canStart && !scanner.isRunning" class="danger" @click="scanner.stop()">
         ■ {{ t("stop") }}
       </button>
-      <span class="status">{{ statusText[scanner.status] }}</span>
+      <span class="status"><span class="status-dot" :class="presentation" aria-hidden="true" /> {{ statusText[presentation] }}</span>
     </div>
     <div class="controls-right">
       <span class="found">{{ t("devicesFound") }}: {{ devices.foundCount }}</span>
@@ -57,6 +61,9 @@ const statusText = computed<Record<string, string>>(() => ({
 }
 
 .status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--fg-dim);

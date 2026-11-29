@@ -122,9 +122,13 @@ button {
   transition: background 0.15s, border-color 0.15s;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled):not(.primary):not(.danger):not(.warn) {
   border-color: var(--accent);
   background: var(--wb-hover);
+}
+
+button:active:not(:disabled):not(.primary):not(.danger):not(.warn) {
+  background: var(--wb-selected);
 }
 
 button:disabled {
@@ -133,25 +137,66 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--button-primary);
+  border-color: var(--button-primary);
+  color: var(--button-primary-fg);
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--button-primary-hover);
+  border-color: var(--button-primary-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: var(--button-primary-active);
+  border-color: var(--button-primary-active);
+}
+
+button.primary:focus-visible {
+  outline: 2px solid var(--button-primary-fg);
+  outline-offset: -4px;
 }
 
 button.danger {
-  background: var(--error);
-  border-color: var(--error);
-  color: #fff;
+  background: var(--button-danger);
+  border-color: var(--button-danger);
+  color: var(--button-danger-fg);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--button-danger-hover);
+  border-color: var(--button-danger-hover);
+}
+
+button.danger:active:not(:disabled) {
+  background: var(--button-danger-active);
+  border-color: var(--button-danger-active);
+}
+
+button.danger:focus-visible {
+  outline: 2px solid var(--button-danger-fg);
+  outline-offset: -4px;
 }
 
 button.warn {
-  background: var(--warn);
-  border-color: var(--warn);
-  color: #1a1c20;
+  background: var(--button-warn);
+  border-color: var(--button-warn);
+  color: var(--button-warn-fg);
+}
+
+button.warn:hover:not(:disabled) {
+  background: var(--button-warn-hover);
+  border-color: var(--button-warn-hover);
+}
+
+button.warn:active:not(:disabled) {
+  background: var(--button-warn-active);
+  border-color: var(--button-warn-active);
+}
+
+button.warn:focus-visible {
+  outline: 2px solid var(--button-warn-fg);
+  outline-offset: -4px;
 }
 
 /* Tables */
@@ -252,6 +297,8 @@ table.data tr.selected td {
 .status-dot.stopping { background: var(--status-pending); }
 .status-dot.stopped { background: var(--status-neutral); }
 .status-dot.finished { background: var(--status-success); }
+.status-dot.finished-with-errors { background: var(--status-pending); }
+.status-dot.finished-unknown { background: var(--status-neutral); }
 .status-dot.failed { background: var(--status-fault); }
 
 @keyframes pulse {
@@ -364,7 +411,6 @@ body {font-size:var(--wb-font)}
 .wb-workspace table.data td {padding:4px 6px;border-bottom-color:var(--border)}
 .wb-workspace .log-panel {background:var(--wb-log)}
 .status-bar {flex-shrink:0;overflow-x:auto;gap:8px}
-button:hover:not(:disabled):not(.primary):not(.danger):not(.warn){background:var(--wb-hover)}
 button:focus-visible,a:focus-visible,summary:focus-visible,[role="separator"]:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:700px){.wb-brand-sub{display:none}.wb-menubar{gap:2px}.wb-brand{margin-right:4px}}
 

@@ -20,3 +20,11 @@ export function previewAddress(raw:string):number|null {
  if(!/^\d+$/.test(raw))return null;
  const n=Number(raw);return Number.isSafeInteger(n)&&n>=0&&n<=65535?n:null;
 }
+
+/** Derive terminal result presentation only; never change the scanner lifecycle.
+ * A final progress sample is required before claiming success. */
+export function scanPresentation(status: import("./generated/ScanStatus").ScanStatus, progress: Pick<import("./generated/ScanProgress").ScanProgress, "status" | "errors"> | null) {
+ if (status !== "finished") return status;
+ if (progress?.status !== "finished") return "finished-unknown" as const;
+ return progress.errors > 0 ? "finished-with-errors" as const : "finished" as const;
+}

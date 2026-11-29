@@ -35,3 +35,13 @@
 :root[data-density="comfort"]{--ui-row:42px;--ui-control:42px;--ui-space:10px;--ui-font:14px;--ui-row-pad:10px}
 
 :root{--status-neutral:var(--fg-dim);--status-running:var(--ok);--status-pending:var(--warn);--status-success:var(--ok);--status-fault:var(--error)}
+
+/* Action fills are independent of status colors; keep readable foregrounds in every interactive state. */
+:root {
+  --button-primary: #245ec4; --button-primary-hover: #194fae; --button-primary-active: #15418f; --button-primary-fg: #ffffff;
+  --button-danger: #bd2929; --button-danger-hover: #a32121; --button-danger-active: #8c1b1b; --button-danger-fg: #ffffff;
+  --button-warn: #ffb74d; --button-warn-hover: #f5a534; --button-warn-active: #e49b2c; --button-warn-fg: #1a1c20;
+}
+:root[data-theme="light"] {
+  --button-warn: #906000; --button-warn-hover: #795000; --button-warn-active: #684500; --button-warn-fg: #ffffff;
+}
