@@ -13,6 +13,7 @@ import FormField from "@/ui/FormField.vue";
 import FormGrid from "@/ui/FormGrid.vue";
 import FormGroup from "@/ui/FormGroup.vue";
 import EngineeringGallery from "./gallery/EngineeringGallery.vue";
+import CommunicationGallery from "./gallery/CommunicationGallery.vue";
 const wb=useWorkbenchStore(),address=ref("8193"),checked=ref(true),example=ref("03"),clicks=ref(0);
 const result=computed(()=>parseIntegerDraft(address.value,0,65535));
 const value=computed(()=>result.value.ok?result.value.value:null);
@@ -34,6 +35,7 @@ const rows=[{addr:"8193",value:"50.00 Hz",quality:"uiGood",cls:"ok"},{addr:"8194
    <FormGroup :label="t('uiControlStates')"><FormGrid><FormField :label="t('uiTextSample')"><UiInput v-model="sampleText"/></FormField><label class="gallery-check"><UiCheckbox v-model="loading"/> {{t("uiLoadingSample")}}</label><UiButton variant="primary" :loading="loading" @click="clicks++">{{t("uiPrimary")}} ({{clicks}})</UiButton></FormGrid></FormGroup>
   </section>
   <EngineeringGallery/>
+  <CommunicationGallery/>
   <section class="panel"><h2 class="panel-title">{{t("uiQuality")}}</h2><table class="data"><thead><tr><th>DEC</th><th>{{t("values")}}</th><th>{{t("uiQuality")}}</th></tr></thead><tbody><tr v-for="r in rows" :key="r.addr" :class="{selected:checked&&r.addr==='8193'}"><td>{{r.addr}}</td><td>{{r.value}}</td><td><span class="tag" :class="r.cls">{{t(r.quality)}}</span></td></tr></tbody></table></section>
  </div>
 </template>

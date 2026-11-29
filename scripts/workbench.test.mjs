@@ -118,3 +118,48 @@ test("D.B strict word and byte parsing, malformed separators and overflow",()=>{
  for(const raw of ["0x03","3","03 0","03,04","030","03 GG","03 0000"])assert.equal(parseHex(raw,"bytes",20).ok,false);
  assert.equal(parseHex("1 2","word",2).error,"length");assert.equal(parseHex("00 01","bytes",1).error,"length");assert.equal(parseHex("000102","bytes",2).error,"length");
 });
+
+import {MODES,makeTransportDraft,defaultPort,isSerial,isTcp,unitPolicy,parseIpv4,parseHost,parseEndpoint,parseIpRange,parseSerial,parseTls,parseTiming,capability} from "../src/domain/validation/communication.ts";
+test("D.C seven independent drafts, exact default ports and capabilities",()=>{
+ const d=makeTransportDraft();assert.equal(MODES.length,7);
+ d.drafts.tcp_mbap.endpoint.port="1502";d.drafts.tcp_mbap.endpoint.overridePort=true;
+ d.drafts.serial_rtu.serial.baud="19200";d.drafts.tcp_mbap.timing.connect="4000";
+ for(const m of MODES){const x=d.drafts[m];if(!isSerial(m)){assert.equal(defaultPort(m),m==="tcp_tls"?802:502);assert.equal(parseEndpoint(x.endpoint,m).value.port,m==="tcp_mbap"?1502:defaultPort(m));}assert.equal(capability(m,"discovery"),"mapped");assert.equal(isTcp(m),m.startsWith("tcp"));assert.equal(unitPolicy(m),["tcp_mbap","tcp_tls","udp_mbap"].includes(m)?"mbap":"serial");}
+ assert.equal(d.drafts.serial_ascii.serial.baud,"9600");assert.equal(d.drafts.tcp_tls.timing.connect,"2000");
+ for(const m of ["tcp_rtu","tcp_tls","udp_mbap"])assert.equal(capability(m,"manual"),"blocked");
+ for(const m of ["serial_rtu","serial_ascii","tcp_mbap","udp_rtu"])assert.equal(capability(m,"manual"),"mapped");
+ assert.equal(capability("tcp_mbap","monitor"),"audit");
+ assert.equal(parseEndpoint({...d.drafts.tcp_mbap.endpoint,port:"",overridePort:true},"tcp_mbap").ok,false);
+ assert.equal(parseEndpoint({...d.drafts.tcp_mbap.endpoint,overridePort:false},"tcp_mbap").value.port,502);
+});
+test("D.C IPv4 and hostname validation, exact CIDR and bounded inclusive ranges",()=>{
+ for(const ip of ["0.0.0.0","255.255.255.255","192.0.2.1"])assert.equal(parseIpv4(ip).ok,true);
+ for(const ip of ["01.2.3.4","1.2.3","1.2.3.256","1.2.3.4 ","1e1.2.3.4"])assert.equal(parseIpv4(ip).ok,false);
+ for(const host of ["localhost","plc-1.example","192.0.2.1"])assert.equal(parseHost(host).ok,true);
+ for(const host of ["http://plc","plc:502","-plc","plc..local","1.2.3.999","127.1","0x7f000001","::1","1.2.3.0x01"," "])assert.equal(parseHost(host).ok,false);
+ const d={kind:"cidr",single:"192.0.2.1",from:"192.0.2.1",to:"192.0.2.10",cidr:"192.0.2.123/24"};
+ assert.deepEqual(parseIpRange(d),{ok:true,value:{from:"192.0.2.0",to:"192.0.2.255",count:256}});
+ assert.equal(parseIpRange({...d,cidr:"255.255.255.255/32"}).value.count,1);
+ assert.equal(parseIpRange({...d,cidr:"192.0.0.0/16"}).value.count,65536);
+ for(const cidr of ["192.0.0.0/15","0.0.0.0/0","192.0.2.0/33","192.0.2.0/24/1","192.0.2.0/2e1"])assert.equal(parseIpRange({...d,cidr}).ok,false);
+ assert.equal(parseIpRange({...d,kind:"range"}).value.count,10);
+ assert.equal(parseIpRange({...d,kind:"range",from:"192.0.2.11"}).error,"order");
+ assert.equal(parseIpRange({...d,kind:"range",from:"192.0.0.0",to:"192.1.0.0"}).ok,false);
+ assert.equal(parseIpRange({...d,kind:"single"}).value.count,1);
+});
+test("D.C serial framing, paired TLS paths and independent timing with single-shot writes",()=>{
+ const d=makeTransportDraft().drafts;
+ assert.equal(parseSerial(d.serial_rtu.serial,"serial_rtu").ok,true);
+ assert.equal(parseSerial(d.serial_ascii.serial,"serial_ascii").ok,true);
+ assert.equal(parseSerial({...d.serial_rtu.serial,dataBits:"7"},"serial_rtu").ok,false);
+ for(const baud of ["0","-1","1e3","4294967296","9600x"])assert.equal(parseSerial({...d.serial_rtu.serial,baud},"serial_rtu").ok,false);
+ assert.equal(parseSerial({...d.serial_rtu.serial,port:"COM0"},"serial_rtu").ok,false);
+ assert.deepEqual(parseTls({cert:"",key:""}),{ok:true,value:{client_cert:null,client_key:null}});
+ assert.equal(parseTls({cert:"client.pem",key:""}).ok,false);assert.equal(parseTls({cert:"client.pem",key:"client.key"}).ok,true);
+ const t={connect:"4000",response:"500",retries:"5",gap:"1000"};
+ assert.deepEqual(parseTiming(t,"tcp_tls"),{ok:true,value:{connect_timeout_ms:4000,timeout_ms:500,retries:5,request_gap_ms:1000}});
+ assert.equal(parseTiming(t,"tcp_tls","write").value.retries,0);assert.equal(parseTiming(t,"tcp_tls","raw").value.retries,0);
+ assert.equal(parseTiming({...t,connect:"0"},"tcp_mbap").ok,false);assert.equal(parseTiming({...t,connect:"20001"},"tcp_mbap").ok,false);
+ assert.equal(parseTiming({...t,connect:"invalid"},"udp_mbap").value.connect_timeout_ms,null);
+ for(const [key,v] of [["response","49"],["response","10001"],["retries","6"],["gap","1001"],["response","1e3"]])assert.equal(parseTiming({...t,[key]:v},"tcp_mbap").ok,false);
+});
