@@ -83,7 +83,7 @@ D.A acceptance: 7/7 groups accepted within stated scope. No physical transport a
 
 Record each completed block immediately in the PR discussion, tied to exact tested SHA/build and evidence; consolidate into this document at stage closure. Reuse confirmed results on unchanged builds; select regression tests based on impacted code when a new build changes behavior. Prefer automatic architecture checks for primitive/Gallery dependency boundaries (no communication IPC), with targeted manual isolation checks only when relevant dependencies change. This is a proposed follow-up improvement, not implemented by this documentation change. Full theme/density matrix remains appropriate for shared token/layout changes and final Windows acceptance. Do not treat unchanged counters in one scenario as universal proof of IPC isolation.
 
-## .02.D.B — targeted acceptance (NOT RUN)
+## .02.D.B — targeted acceptance (completed 2026-11-29)
 | ID | Criterion |
 |---|---|
 | DB-01 | DEC/HEX/REF5/REF6 round-trip with 8193, 0, 65535; REF5 unrepresentable at 9999; Reference prefix follows FC; DEC 40001 differs from REF5 40001; invalid draft retained on failed switch |
@@ -94,3 +94,25 @@ Record each completed block immediately in the PR discussion, tied to exact test
 | DB-06 | Pure validator regressions, code boundary inspection, CI/Windows QA/exact-SHA Windows Preview; targeted manual review; no live communication or physical acceptance |
 
 Existing D.A results retained. Automated tests do not establish WebView visual behavior. No release or live request integration in D.B.
+
+
+### PR #33 — D.B acceptance evidence (2026-11-29)
+
+Maintainer tested Windows Preview x64 v1.0.1 build 12.1, source SHA `a7e6329bfc1f7888a57b637f50a0ab583ac8e037`. PR #33 merged by maintainer at `a8e2112b805c107e3086044294c374df61b28a28`. Evidence applies to the tested Preview, not a separate merge build. [PR acceptance log](https://github.com/uzbatsu-beep/Modbus_SCANNER/pull/33#issuecomment-7259429925). Exact Windows/WebView2 versions, DPI, viewport and downloaded ZIP checksum were not supplied.
+
+| ID | Result | Evidence / scope |
+|---|---|---|
+| DB-01 | PASS 9/9 | DEC/HEX/REF5/REF6, FC prefix mismatch retained and rejected, boundaries, ambiguity, invalid HEX and blocked format switching. |
+| DB-02 | PASS 13/13 | Four contexts, no automatic FC substitution, FC quantity limits, address overflow and dynamic revalidation without losing draft. FC15 remains offline protocol reference only. |
+| DB-03 | PASS 12/12 | Unit ID policy, zero rejection, inclusive and reversed ranges, bounds; mixed DEC 8193 to HEX 0x2003 returned 3 elements. |
+| DB-04 | PASS 13/13 | Word, word list and RAW byte lexical validation, normalization, invalid draft retention/recovery; 123/124 word and 513/514 byte fixtures tested. RAW cap is a demonstration limit, not a Modbus ADU limit. |
+| DB-05 | PASS 6/6 | Both themes, localization, narrow layout, long HEX output and keyboard navigation; no defects reported. |
+| DB-06 | PASS | Required CI, Windows QA, exact-SHA Preview and targeted manual review complete. |
+
+CI [46280363269](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46280363269) passed (Frontend, Governance and Windows Backend; Linux/macOS intentionally skipped). [Windows QA 46280363295](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46280363295) and [Preview 46281377403](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46281377403) passed; artifact `15318452003`, `modbus-scanner-v1.0.1-windows-preview-x64-a7e6329bfc1f-r12-a1`.
+
+D.B: 6/6 groups accepted, 53/53 manual subchecks reported PASS. No defects reported. No live Scanner/Manual integration, hardware/protocol acceptance or official release claimed. Earlier runtime and full Windows acceptance obligations remain separate.
+
+### Maintainer feedback and proposed test scope for D.C–D.D
+
+Maintainer questioned the continued Gallery-only testing. Gallery is an offline reference and component fixture, not evidence of working-tool integration. Retain the ADR-014 sequence: D.C communication components with targeted checks of new behavior; D.D Scanner/Manual pilot integration with practical workflows, including explicit operation/transport capability verification. Prefer automated boundary cases and prepared copyable data, avoid repeating D.A/D.B manual matrices unless impacted. No architecture change or new live capability authorized by this documentation entry.
