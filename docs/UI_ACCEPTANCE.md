@@ -1,0 +1,22 @@
+# UI acceptance / Приёмка графического интерфейса
+
+Draft matrix for later implementation, all NOT RUN for UI-ARCH.01. Baseline source inspection only. Record exact SHA, installer hash, Windows/ WebView2 version, DPI, viewport, theme/density, expected/actual, evidence and issue. Status PASS/FAIL/BLOCKED/NOT RUN; CI is not visual or physical acceptance.
+
+| ID | Criterion | Status |
+|---|---|---|
+| UI-A01 | 1024x640, 1366x768, 1920x1080; proposed DPI 100/125/150%; center usable | NOT RUN |
+| UI-A02 | Resize/hide/restore panels via mouse and keyboard; corrupt preference recovery | NOT RUN |
+| UI-A03 | Dark/light + Compact/Standard/Comfort, RU/EN no truncation of critical values | NOT RUN |
+| UI-A04 | Manual drafts independent across tabs; no mount-triggered I/O | NOT RUN |
+| UI-A05 | Stable selection under filter/sort and data delta | NOT RUN |
+| UI-A06 | Active session remains visible when view hidden; scoped stop | NOT RUN |
+| UI-A07 | Explicit active-tab close/dirty policy; project switch no stale events | NOT RUN |
+| UI-A08 | Connection selector accurate framing/TLS, busy/conflict and no downgrade | NOT RUN |
+| UI-A09 | FC/address space, signed/unsigned values, quality, last good/stale correct | NOT RUN |
+| UI-A10 | Traffic list/detail/bytes correlate, filtering does not mutate capture | NOT RUN |
+| UI-A11 | Trend signed zero, axes, gaps, cursor/freeze independent of acquisition | NOT RUN |
+| UI-A12 | Burst/large grid benchmark, no unbounded queue or listener growth | NOT RUN |
+| UI-A13 | Keyboard focus, shortcuts, accessible names, status not color-only | NOT RUN |
+| UI-A14 | Required CI, frontend tests, generated bindings, Windows QA exact SHA | NOT RUN |
+  
+Retain [transport acceptance](CROSS_TOOL_FIELD_ACCEPTANCE.md) separately. No new release gates until reviewed. UI-ARCH.01 exit: linked docs, decision register, no functional change, normal CI; .02 and later implement relevant tests.

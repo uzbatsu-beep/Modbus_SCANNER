@@ -1,0 +1,23 @@
+# Intermediate UI roadmap / Промежуточная дорожная карта UI
+
+Revision 2026-11-29. Approved to maintain a separate UI roadmap. Sequence below is the planning proposal, not authorization for every implementation or a replacement for [ROADMAP](ROADMAP.md). UI-ARCH IDs are stable; PR numbers are allocated by GitHub. Original PR #26–43 numbers remain indicative scope labels.
+
+| ID | Scope | Dependency / exit gate |
+|---|---|---|
+| UI-ARCH.01 | Architecture & reference study | Approved direction captured, pending workspace decisions visible, docs checked |
+| UI-ARCH.02 | Tokens and primitive library | .01; existing screens retain theme/keyboard behavior; density tests |
+| UI-ARCH.03 | Command dispatcher and context | .02; explicit typed target, command enablement, confirmation and error path |
+| UI-ARCH.04 | Domain state and event gateway | .01/.03; sequence, resync, subscription cleanup and burst tests |
+| UI-ARCH.05 | Workspace Manager | separate review of [proposal](UI_WORKSPACE_MODEL.md); .03/.04; independent drafts; no fictitious backend sessions |
+| UI-ARCH.06 | Connection Manager UI | .03/.04 and backend connection API/typed framing/TLS; aligns with 17.C |
+| UI-ARCH.07 | Project Explorer | .05/.06 and approved schema; real object IDs and discovery promotion |
+| UI-ARCH.08 | Engineering DataGrid | .02/.04; measured virtualization; stable selection, sort/filter/copy |
+| UI-ARCH.09 | Monitor and Diagnostics workspaces | .05/.06/.08 and B.3/B.4; independent scoped sessions and correlated traffic |
+| UI-ARCH.10 | Trends & Oscilloscope | .09; signed axis, quality gaps, timestamps, freeze, bounded rendering |
+| UI-ARCH.11 | UI Performance & Windows Acceptance | incremental baseline from .01; final exact-build review |
+
+## Parallel track
+UI-ARCH.02–04 can be developed with mock IPC, offline fixtures and existing single-session backend. Real independent monitoring requires B.3. Connection editor requires typed backend settings and ownership APIs. Complete outstanding C.3 items and C.4 before claiming communication acceptance; do not hide open criteria behind UI milestones. No automatic release after documentation or CI. No renumbering of backlog R identifiers.
+
+## Workflow
+One bounded change per PR, document dependencies, exact SHA, regression evidence and known limitations. Windows-first CI/QA unchanged. Visual Windows testing and physical bench acceptance are separate. No feature implementation in .01. Proposed workspace detailed contract reviewed before .05; performance thresholds approved before becoming mandatory gates.
