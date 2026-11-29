@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { t } from "@/i18n";
+import { t, fcLabel } from "@/i18n";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import { api } from "@/api/mod";
 import type { ManualResponse } from "@/types/ipc";
-import { FC, FC_NAMES } from "@/types/ipc";
+import { FC } from "@/types/ipc";
 import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
@@ -152,16 +152,16 @@ onMounted(() => {
       </div>
 
       <div v-if="!isSerial" class="form-row">
-        <label>Хост / Host</label>
+        <label>{{ t("host") }}</label>
         <input v-model="form.endpoint" placeholder="192.168.1.1" />
-        <label class="short">Порт</label>
+        <label class="short">{{ t("port") }}</label>
         <input v-model.number="form.port" type="number" min="1" max="65535" />
       </div>
 
       <div v-else class="form-row">
         <label>{{ t("port") }}</label>
         <input v-model="form.port_name" placeholder="COM3 / /dev/ttyUSB0" />
-        <label class="short">Baud</label>
+        <label class="short">{{ t("baud") }}</label>
         <input v-model.number="form.baud_rate" type="number" />
       </div>
 
@@ -180,10 +180,10 @@ onMounted(() => {
       <div class="form-row">
         <label>{{ t("function") }}</label>
         <select v-model.number="form.read_fc">
-          <option :value="0x01">{{ FC_NAMES[0x01] }}</option>
-          <option :value="0x02">{{ FC_NAMES[0x02] }}</option>
-          <option :value="0x03">{{ FC_NAMES[0x03] }}</option>
-          <option :value="0x04">{{ FC_NAMES[0x04] }}</option>
+          <option :value="0x01">{{ fcLabel(0x01) }}</option>
+          <option :value="0x02">{{ fcLabel(0x02) }}</option>
+          <option :value="0x03">{{ fcLabel(0x03) }}</option>
+          <option :value="0x04">{{ fcLabel(0x04) }}</option>
         </select>
         <label class="short">{{ t("addressHex") }}</label>
         <input v-model.number="form.read_addr" type="number" min="0" max="65535" />
@@ -199,11 +199,11 @@ onMounted(() => {
       <div class="form-row">
         <label>{{ t("function") }}</label>
         <select v-model.number="form.write_fc">
-          <option :value="0x05">{{ FC_NAMES[0x05] }}</option>
-          <option :value="0x06">{{ FC_NAMES[0x06] }}</option>
-          <option :value="0x10">{{ FC_NAMES[0x10] }}</option>
+          <option :value="0x05">{{ fcLabel(0x05) }}</option>
+          <option :value="0x06">{{ fcLabel(0x06) }}</option>
+          <option :value="0x10">{{ fcLabel(0x10) }}</option>
         </select>
-        <label class="short">Адрес</label>
+        <label class="short">{{ t("address") }}</label>
         <input v-model.number="form.write_addr" type="number" min="0" max="65535" />
       </div>
       <div class="hint">{{ t("writeSafetyHint") }}</div>

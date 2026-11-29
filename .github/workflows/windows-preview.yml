@@ -58,6 +58,11 @@ jobs:
       - name: Locked frontend install
         run: npm ci
       - name: Build standalone preview (no installer)
+        env:
+          VITE_BUILD_CHANNEL: Windows Preview
+          VITE_BUILD_SHA: ${{ env.SOURCE_SHA }}
+          VITE_BUILD_RUN: ${{ github.run_number }}.${{ github.run_attempt }}
+          VITE_BUILD_TARGET: x86_64-pc-windows-msvc
         run: npm run tauri build -- --target x86_64-pc-windows-msvc --no-bundle --config src-tauri/tauri.preview.conf.json
       - name: Verify manifests unchanged and stage preview
         id: prepare

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { t } from "@/i18n";
+import { t, fcLabel } from "@/i18n";
 import FormField from "@/ui/FormField.vue";
 import FormGrid from "@/ui/FormGrid.vue";
 import { computed } from "vue";
 
 import type { ScanParams } from "@/types/ipc";
-import { FC, FC_NAMES } from "@/types/ipc";
+import { FC } from "@/types/ipc";
 import { useScannerStore } from "@/stores/scanner";
 
 const params = defineModel<ScanParams>({ required: true });
@@ -83,7 +83,7 @@ function toggleProbe(fc: number) {
           :disabled="scanner.isRunning"
           @change="toggleProbe(fc)"
         />
-        {{ FC_NAMES[fc] }}
+        {{ fcLabel(fc) }}
       </label>
     </FormGrid>
 
