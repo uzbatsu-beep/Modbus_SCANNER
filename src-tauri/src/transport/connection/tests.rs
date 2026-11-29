@@ -275,6 +275,10 @@ async fn owned_multi_port_lease_is_atomic_and_moves_into_task(){
 async fn temporary_worker_releases_resource_after_close_and_drop(){
     let m=Arc::new(ConnectionManager::new());
     let t=m.temporary(definition("one",502)).unwrap();
+    assert_eq!(m.definitions()[0].policy.mode,ConnectionMode::OnDemand);
+    assert!(m.acquire(definition("shared",502)).is_err());
+    let mut on_demand=definition("shared-on-demand",502);on_demand.policy.mode=ConnectionMode::OnDemand;
+    assert!(m.acquire(on_demand).is_err());
     assert!(m.temporary(definition("two",502)).is_err());
     t.close().await.unwrap();
     let t=m.temporary(definition("two",502)).unwrap();

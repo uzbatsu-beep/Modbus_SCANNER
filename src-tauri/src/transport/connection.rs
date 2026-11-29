@@ -329,7 +329,10 @@ impl ConnectionManager {
     /// A bounded, operation-local worker. Used while the persistent connection
     /// editor and shared session lifecycle are not yet integrated.
     /// Call close().await for deterministic cleanup; Drop is a cancellation fallback.
-    pub fn temporary(self:&Arc<Self>,definition:ConnectionDefinition)->TransportResult<TemporaryConnection>{
+    pub fn temporary(self:&Arc<Self>,mut definition:ConnectionDefinition)->TransportResult<TemporaryConnection>{
+        // Temporary workers are operation-local. Enforce OnDemand even if
+        // a caller passes the default Persistent policy.
+        definition.policy.mode=ConnectionMode::OnDemand;
         let id=definition.id.clone();
         self.register(definition)?;
         Ok(TemporaryConnection{manager:self.clone(),id,scope:Arc::new(OperationScope::default()),closed:false})
