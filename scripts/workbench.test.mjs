@@ -38,3 +38,14 @@ import {parseDensity,TOOL_NAV,toolActive,previewAddress} from "../src/types/uiFo
 test("density validates and defaults safely",()=>{for(const x of [null,"","bad","COMPACT"])assert.equal(parseDensity(x),"compact");for(const x of ["compact","standard","comfort"])assert.equal(parseDensity(x),x);});
 test("left tool navigation covers routes and distinct result contexts",()=>{assert.deepEqual([...new Set(TOOL_NAV.map(x=>x.path))].sort(),["/","/diff","/gallery","/manual","/profiles","/results","/settings","/traffic"]);assert.equal(new Set(TOOL_NAV.map(x=>x.label)).size,TOOL_NAV.length);for(const tab of ["devices","registers","monitor"])assert.equal(TOOL_NAV.filter(x=>toolActive(x,"/results",tab)).length,1);});
 test("gallery address accepts exact decimal uint16",()=>{for(const x of ["","-1","65536","1.5","0x20","1e3","abc"])assert.equal(previewAddress(x),null);assert.equal(previewAddress("0"),0);assert.equal(previewAddress("65535"),65535);});
+
+import {scanPresentation} from "../src/types/uiFoundation.ts";
+test("scanner presentation separates lifecycle from terminal outcome",()=>{
+ for(const state of ["idle","preparing","running","paused","stopping","stopped","failed"]){
+  assert.equal(scanPresentation(state,{status:"finished",errors:8}),state);
+ }
+ assert.equal(scanPresentation("finished",{status:"finished",errors:0}),"finished");
+ assert.equal(scanPresentation("finished",{status:"finished",errors:8}),"finished-with-errors");
+ assert.equal(scanPresentation("finished",null),"finished-unknown");
+ assert.equal(scanPresentation("finished",{status:"running",errors:0}),"finished-unknown");
+});

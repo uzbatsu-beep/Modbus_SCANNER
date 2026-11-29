@@ -36,3 +36,13 @@ UI-A20: one header, all tools reachable from left panel, restore hidden panels, 
 
 ## Visual acceptance evidence 2026-11-29
 Maintainer screenshot series and checked V-11 checklist: language/theme/density/layout restoration and no automatic exchange reported. Preview-versus-stable isolation not tested. Gallery 65535 → FFFF, 65536/-1/abc rejected, three densities and Tab verified by user. Empty views and traffic observed; populated device/register/trend data not tested. V-10 partial: label/control wrapping and viewport-dependent columns identified. V-12 hardware regression NOT RUN. Follow-up: workspace width independent of viewport, atomic labels, active controls, RU/ENG, neutral stopped vs red fault, Preview metadata, no startup exchange. No hardware PASS claimed.
+
+## PR #29 — Component Gallery second visual acceptance, 2026-11-29
+Maintainer evidence: Windows Preview head ac2ce70901535141c01594bf1181543ddb8e150b (build run 5.1 shown in Settings; checksum, DPI and WebView2 version not supplied). Screenshot series and explicit maintainer confirmations CG-01.04/.05, CG-03.01–04, CG-04.07/.08, CG-05.01–03. Combined manual/visual assessment: CG-01 5/6, CG-02 7/7, CG-03 4/4, CG-04 8/8, CG-05 3/3; total 27 PASS, 1 FAIL (CG-01.03 danger hover). Traffic 16→16 and Events 12→12 in observed Gallery scenario, not proof of all possible paths. Address samples 0/8193/65535 and invalid 65536/-1/abc, recovery to 8193; six theme/density pairs and narrow center observed. UI-018 separately observed: finished 8/8, errors 8, found 0, green dot. User approved UI-017 and UI-018 fixes. Full Windows and physical transport acceptance remain open.
+
+### Corrective Preview acceptance (NOT RUN)
+| ID | Criterion |
+|---|---|
+| UI-017.R1 | Light/Dark: primary, secondary, warning and danger retain readable colors on hover, active, focus and disabled; repeat Danger reset in Gallery |
+| UI-018.R1 | Completed scan with 8 errors shows amber dot and localized finished-with-errors in Scanner and StatusBar; stopped remains neutral, failed red; no final result yet remains neutral |
+| UI-018.R2 | Completed scan with zero errors shows green; Pause/Resume/Stop remain available globally and locally as appropriate; no change to lifecycle |

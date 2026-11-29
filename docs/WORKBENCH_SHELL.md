@@ -20,3 +20,6 @@ Project load is disabled while scanner/monitor are active or monitor busy; a suc
 
 ## UI-ARCH.02.A–B supersedes first header
 Preview feedback: replace both navigation rows and nonfunctional Help/menu with one compact header for active operations and appearance/panel settings. Move all tool routes to left panel; discovery tree retained below navigation. Single-language dictionary labels and RU/ENG quick switch. Gallery synthetic only. See [design system](UI_DESIGN_SYSTEM.md).
+
+## Approved global scanner controls (2026-11-29)
+Retain Stop/Pause/Resume both in global header and Scanner workspace intentionally. Global commands expose scan activity and control while other tools are open. Both groups use the same scanner store; no duplicate session or exchange. Workspace Manager must preserve this contract.

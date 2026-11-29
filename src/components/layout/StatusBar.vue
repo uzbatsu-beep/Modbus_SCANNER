@@ -7,7 +7,7 @@ import {useWorkbenchStore} from "@/stores/workbench";
 
 import { t } from "@/i18n";
 import { useScannerStore } from "@/stores/scanner";
-import type { ScanStatus } from "@/types/ipc";
+import { scanPresentation } from "@/types/uiFoundation";
 
 const scanner = useScannerStore();
 const monitor=useMonitorStore(),devices=useDevicesStore(),wb=useWorkbenchStore();
@@ -15,7 +15,8 @@ const version=ref<string|null>(null);
 onMounted(async()=>{try{version.value=(await api.system.getAppInfo()).version;}catch(e){scanner.addLog('error',String(e));}});
 function ms(v:number|null|undefined){return v==null?'—':(v/1000).toFixed(1)+' ms';}
 
-const statusLabel = computed<Record<ScanStatus, string>>(() => ({
+const presentation = computed(() => scanPresentation(scanner.status, scanner.progress));
+const statusLabel = computed(() => ({
   idle: t("statusIdle"),
   preparing: t("statusPreparing"),
   running: t("statusRunning"),
@@ -23,6 +24,8 @@ const statusLabel = computed<Record<ScanStatus, string>>(() => ({
   stopping: t("statusStopping"),
   stopped: t("statusStopped"),
   finished: t("statusFinished"),
+  "finished-with-errors": t("statusFinishedWithErrors"),
+  "finished-unknown": t("statusFinishedUnknown"),
   failed: t("statusFailed"),
 }));
 
@@ -40,8 +43,8 @@ const pct = computed(() =>
 <template>
   <footer class="status-bar">
     <span class="status-item">
-      <span class="status-dot" :class="scanner.status" />
-      {{ statusLabel[scanner.status] }}
+      <span class="status-dot" :class="presentation" />
+      {{ statusLabel[presentation] }}
     </span>
 
     <template v-if="scanner.status !== 'idle'">
