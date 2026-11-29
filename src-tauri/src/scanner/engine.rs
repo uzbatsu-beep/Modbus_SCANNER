@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 use crate::communication::service::CommunicationService;
-use crate::transport::connection::{ConnectionLease, ExclusiveSerialSession, ConnectionManager, ConnectionDefinition, ConnectionMode, ConnectionPolicy, TransportConfig, TransactionRequest, Priority, OperationScope, ResponseValidator};
+use crate::transport::connection::{ConnectionLease, ExclusiveSerialSession, ConnectionManager, ConnectionDefinition, ConnectionMode, TransactionRequest, Priority, OperationScope, ResponseValidator};
 use tokio::sync::{mpsc, watch, Mutex};
 
 use crate::modbus::common::{ModbusError, SerialMode, TransportKind, UnitId};
@@ -23,7 +23,8 @@ use crate::modbus::frame::{
     parse_device_identification, parse_tcp_response, read_device_identification,
     validate_response_function, Pdu,
 };
-use crate::transport::tcp::{TcpConfig, TcpFraming};
+use crate::transport::tcp::TcpFraming;
+use crate::communication::configuration::{network_definition, NetworkProtocol};
 use crate::transport::tls::TlsParams;
 use crate::transport::TransportError;
 
@@ -68,10 +69,11 @@ pub struct EngineParams {
     network: Option<Arc<ScanNetwork>>,
 }
 
-/// Network discovery owns transient workers, never a persistent worker per IP.
+/// Fixed-device scans borrow one shared worker; IP-range discovery uses transient workers.
 struct ScanNetwork {
     manager: Arc<ConnectionManager>,
     scope: Arc<OperationScope>,
+    fixed: Option<ConnectionLease>,
     owned: parking_lot::Mutex<std::collections::HashSet<String>>,
     endpoints: parking_lot::Mutex<HashMap<String,std::sync::Weak<Mutex<()>>>>,
 }
@@ -79,8 +81,8 @@ impl std::fmt::Debug for ScanNetwork {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.debug_struct("ScanNetwork").finish_non_exhaustive()}
 }
 impl ScanNetwork {
-    fn new(manager:Arc<ConnectionManager>)->Self {
-        Self{manager,scope:Arc::new(OperationScope::default()),owned:Default::default(),endpoints:Default::default()}
+    fn new(manager:Arc<ConnectionManager>,fixed:Option<ConnectionLease>)->Self {
+        Self{manager,scope:Arc::new(OperationScope::default()),fixed,owned:Default::default(),endpoints:Default::default()}
     }
     fn endpoint(&self,key:String)->Arc<Mutex<()>> {
         let mut entries=self.endpoints.lock();
@@ -90,6 +92,7 @@ impl ScanNetwork {
     }
     async fn drain(&self) {
         // Only called after all producers have been joined or cancelled.
+        if let Some(lease)=&self.fixed{lease.stop().await;}
         let ids:Vec<_>=self.owned.lock().iter().cloned().collect();
         for id in ids {
             let _=self.manager.disconnect(&id).await;
@@ -108,16 +111,22 @@ impl Drop for ScanNetwork {
     }
 }
 
+fn scanner_network_definition(engine:&EngineParams,target:&DeviceTarget)->Result<ConnectionDefinition,TransportError>{
+    let protocol=match target.kind{
+        TransportKind::Tcp=>NetworkProtocol::tcp(engine.tcp_framing,engine.tls.clone())?,
+        TransportKind::Udp=>if engine.udp_mbap{NetworkProtocol::UdpMbap}else{NetworkProtocol::UdpRtu},
+        _=>return Err(TransportError::Other("network target required".into())),
+    };
+    network_definition("Network Scanner",&target.endpoint,target.port,protocol,None)
+}
+
 /// Preserve the existing scanner traffic/result parser; validation is also
 /// performed inside the worker, before the next operation owns the resource.
 async fn network_transact(engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],adu:&[u8],tx:u16,hint:usize)->(Result<Vec<u8>,TransportError>,bool) {
     let Some(runtime)=engine.network.as_ref() else{return (Err(TransportError::Other("missing scan network runtime".into())),false);};
-    let transport=match target.kind{
-        TransportKind::Tcp=>TransportConfig::Tcp(TcpConfig{host:target.endpoint.clone(),port:target.port.unwrap_or(502),connect_timeout:Duration::from_millis(u64::from(crate::communication::configuration::DEFAULT_TCP_CONNECT_TIMEOUT_MS)),framing:engine.tcp_framing,tls:engine.tls.clone()}),
-        TransportKind::Udp=>TransportConfig::Udp{host:target.endpoint.clone(),port:target.port.unwrap_or(502),mbap:engine.udp_mbap},
-        _=>return (Err(TransportError::Other("network target required".into())),false),
-    };
-    let definition=ConnectionDefinition{id:format!("scan:{:032x}",rand::random::<u128>()),name:"Discovery".into(),transport,policy:ConnectionPolicy{mode:ConnectionMode::OnDemand,..Default::default()}};
+    let mut definition=match scanner_network_definition(engine,target){Ok(d)=>d,Err(e)=>return (Err(e),false)};
+    definition.id=format!("scan:{:032x}",rand::random::<u128>());
+    definition.policy.mode=ConnectionMode::OnDemand;
     let key=match definition.resource_key(){Ok(k)=>k,Err(e)=>return (Err(e),false)};
     let endpoint=runtime.endpoint(key);
     let _endpoint=endpoint.lock().await;
@@ -130,21 +139,31 @@ async fn network_transact(engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],ad
     }else{None};
     if target.kind==TransportKind::Tcp{engine.before_ip_connect().await;}
     if runtime.scope.is_cancelled(){return (Err(TransportError::Cancelled),false);}
-    let id=definition.id.clone();
-    if let Err(e)=runtime.manager.register(definition){return (Err(e),false);}
-    runtime.owned.lock().insert(id.clone());
     let request=pdu.to_vec();let unit=target.unit_id;let kind=target.kind;let validation_engine=engine.clone();
     let validator:ResponseValidator=Box::new(move |bytes|{
         let decoded=verify_adu(kind,unit,request[0],bytes,tx,validation_engine.clone())?;
         crate::communication::service::verify_payload(&decoded,&request)
     });
-    let result=runtime.manager.transact_scoped(&id,TransactionRequest{adu:adu.to_vec(),response_timeout:engine.timeout,expected_hint:hint,priority:Priority::Low},runtime.scope.clone(),Some(validator)).await;
-    let closed=runtime.manager.disconnect(&id).await;
-    runtime.owned.lock().remove(&id);
+    let transaction=TransactionRequest{adu:adu.to_vec(),response_timeout:engine.timeout,expected_hint:hint,priority:Priority::Low};
+    let (result,closed)=if let Some(lease)=&runtime.fixed{
+        if lease.definition().resource_key().ok()!=definition.resource_key().ok(){
+            return (Err(TransportError::Other("fixed scanner target changed".into())),false);
+        }
+        (lease.transact(transaction,Some(validator)).await,Ok(()))
+    }else{
+        let id=definition.id.clone();
+        if let Err(e)=runtime.manager.register(definition){return (Err(e),false);}
+        runtime.owned.lock().insert(id.clone());
+        let result=runtime.manager.transact_scoped(&id,transaction,runtime.scope.clone(),Some(validator)).await;
+        let closed=runtime.manager.disconnect(&id).await;
+        runtime.owned.lock().remove(&id);
+        (result,closed)
+    };
     if let Some(guard)=quiet.as_mut(){**guard=tokio::time::Instant::now()+Duration::from_millis(500);}
     match result{
         Ok(o)=>{
-            let connected=kind==TransportKind::Tcp&&o.timing.connect_us.is_some()&&o.timing.failure_stage.as_deref()!=Some("connect");
+            let connected=kind==TransportKind::Tcp&&o.timing.failure_stage.as_deref()!=Some("connect")
+                &&(o.timing.connect_us.is_some()||o.timing.tx_us.is_some()||o.result.is_ok());
             if let Some(raw)=o.rejected_response{return (Ok(raw),connected);}
             (match (o.result,closed){(Ok(v),Ok(()))=>Ok(v),(Err(e),_)|(_,Err(e))=>Err(e)},connected)
         },
@@ -394,13 +413,25 @@ impl ScannerHandle {
         }
 
         let mut engine_params = EngineParams::from_scan_params(&params);
-        engine_params.network=Some(Arc::new(ScanNetwork::new(self.communication.manager.clone())));
         let serial_target=target.clone();
         let strategy = build_strategy(target, params).map_err(|error| {
             self.status_tx.send_replace(ScanStatus::Failed);
             error
         })?;
 
+        let fixed_target=match &serial_target{
+            ScanTarget::SingleDevice{target,..}=>Some(target),
+            ScanTarget::RegisterScan{scan}=>Some(&scan.target),
+            _=>None,
+        };
+        let fixed=match fixed_target{
+            Some(target) if matches!(target.kind,TransportKind::Tcp|TransportKind::Udp)=>{
+                let definition=scanner_network_definition(&engine_params,target).map_err(|e|e.to_string())?;
+                Some(self.communication.manager.acquire(definition).map_err(|e|e.to_string())?)
+            },
+            _=>None,
+        };
+        engine_params.network=Some(Arc::new(ScanNetwork::new(self.communication.manager.clone(),fixed)));
         let serial=ManagedSerial::start(&self.communication.manager,&serial_target).await.map_err(|e|e.to_string())?;
         let (tx, rx) = mpsc::channel(8);
         let (cancel_tx, cancel_rx) = watch::channel(false);
@@ -856,6 +887,9 @@ async fn engine_task(
         network.scope.stop().await;
         network.drain().await;
     }
+    // Release the fixed lease before publishing the terminal status; other
+    // clients keep their own leases and the normal bounded idle cache remains.
+    drop(engine);
     // Drop transports and close the control receiver before the terminal
     // watch update. A caller may restart immediately after wait_finished().
     if let Some(serial)=serial_transport.take(){serial.finish().await;}
@@ -1122,14 +1156,13 @@ async fn execute_probe(
     engine: EngineParams,
 ) -> ProbeOutcome {
     results.write().stats.requests_sent += 1;
-    let transaction_id = next_transaction_id();
-    let adu = build_adu(target.kind, target.unit_id, pdu, engine.clone(), transaction_id);
-
     let mut attempts = 0u32;
     let retries = engine.retries;
     let mut last_err: Option<TransportError> = None;
 
     loop {
+        let transaction_id = next_transaction_id();
+        let adu = build_adu(target.kind, target.unit_id, pdu, engine.clone(), transaction_id);
         let started = Instant::now();
         // P2-04: did the TCP handshake succeed? A connected socket that never
         // speaks Modbus is different from a refused/unreachable endpoint.

@@ -34,6 +34,7 @@ struct TestSlave {
     port: u16,
     requests: Arc<Mutex<Vec<Vec<u8>>>>,
     arrivals: Arc<Mutex<Vec<Instant>>>,
+    accepts: Arc<std::sync::atomic::AtomicUsize>,
     task: JoinHandle<()>,
 }
 
@@ -46,18 +47,20 @@ async fn test_slave(replies: Vec<Reply>) -> TestSlave {
     let observed = requests.clone();
     let arrivals: Arc<Mutex<Vec<Instant>>> = Arc::new(Mutex::new(Vec::new()));
     let times = arrivals.clone();
+    let accepts=Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let accepted=accepts.clone();
     let task = tokio::spawn(async move {
+        let mut reusable=None;
         for reply in replies {
-            let (mut stream, _) = tokio::time::timeout(
-                Duration::from_secs(5),
-                listener.accept(),
-            )
-            .await
-            .expect("scanner did not connect to fixture")
-            .expect("accept loopback connection");
+            let mut stream=if let Some(stream)=reusable.take(){stream}else{
+                let (stream,_)=tokio::time::timeout(Duration::from_secs(5),listener.accept())
+                    .await.expect("scanner did not connect to fixture").expect("accept loopback connection");
+                accepted.fetch_add(1,std::sync::atomic::Ordering::SeqCst);
+                stream
+            };
 
             let mut mbap = [0u8; 7];
-            stream.read_exact(&mut mbap).await.expect("read MBAP");
+            tokio::time::timeout(Duration::from_secs(5),stream.read_exact(&mut mbap)).await.expect("request deadline").expect("read MBAP");
             assert_eq!(u16::from_be_bytes([mbap[2], mbap[3]]), 0);
             let length = u16::from_be_bytes([mbap[4], mbap[5]]);
             assert!((2..=254).contains(&length), "invalid MBAP length {length}");
@@ -124,9 +127,14 @@ async fn test_slave(replies: Vec<Reply>) -> TestSlave {
             } else {
                 stream.write_all(&response).await.expect("write response");
             }
+            // A valid response or Modbus exception must not force reconnect.
+            // Invalid frames and timeouts require a new worker transport.
+            if matches!(reply,Reply::Data|Reply::Exception(_)|Reply::Fragmented){
+                reusable=Some(stream);
+            }
         }
     });
-    TestSlave { port, requests, arrivals, task }
+    TestSlave { port, requests, arrivals, accepts, task }
 }
 
 fn single_tcp(port: u16, register_plan: Vec<RegisterRange>) -> ScanTarget {
@@ -412,6 +420,7 @@ async fn quiet_mode_includes_retry_attempts() {
     let _ = scan(single_tcp(fixture.port, Vec::new()), params).await;
     let requests = observed(fixture).await;
     assert_eq!(requests.len(), 2);
+    assert_ne!(&requests[0][..2],&requests[1][..2],"retry must have a fresh MBAP transaction ID");
     let times = timestamps.lock().unwrap();
     assert!(times[1].duration_since(times[0]) >= Duration::from_millis(430));
 }
@@ -524,4 +533,18 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     assert_eq!(diagnostics.session.invalid_responses,1);
     assert!(diagnostics.cycle_us.is_some() && diagnostics.cycle_period_us.is_some());
     assert_eq!(updates.iter().flat_map(|u|u.values.iter()).flat_map(|v|v.samples.iter()).map(|s|s.sequence).collect::<Vec<_>>(),vec![1,2,3,4]);
+}
+
+#[tokio::test]
+async fn fixed_network_scanner_reuses_one_socket_across_functions(){
+    let fixture=test_slave(vec![Reply::Data,Reply::Exception(2),Reply::Data]).await;
+    let accepts=fixture.accepts.clone();
+    let results=scan(single_tcp(fixture.port,Vec::new()),safe_params(vec![1,3,4])).await;
+    let requests=observed(fixture).await;
+    assert_eq!(accepts.load(std::sync::atomic::Ordering::SeqCst),1);
+    assert_eq!(requests.len(),3);
+    assert_eq!(results.stats.responses_ok,2);
+    assert_eq!(results.stats.responses_exception,1);
+    let ids:std::collections::HashSet<_>=requests.iter().map(|r|u16::from_be_bytes([r[0],r[1]])).collect();
+    assert_eq!(ids.len(),3);
 }
