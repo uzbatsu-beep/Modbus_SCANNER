@@ -4,11 +4,11 @@ Revision 2026-11-29. Approved to maintain a separate UI roadmap. Sequence below 
 
 | ID | Scope | Dependency / exit gate |
 |---|---|---|
-| UI-ARCH.01 | Architecture & reference study | Approved direction captured, pending workspace decisions visible, docs checked |
+| UI-ARCH.01 | Architecture & reference study | Approved direction captured, W-01–W-16 recorded, docs checked |
 | UI-ARCH.02 | Tokens and primitive library | .01; existing screens retain theme/keyboard behavior; density tests |
 | UI-ARCH.03 | Command dispatcher and context | .02; explicit typed target, command enablement, confirmation and error path |
 | UI-ARCH.04 | Domain state and event gateway | .01/.03; sequence, resync, subscription cleanup and burst tests |
-| UI-ARCH.05 | Workspace Manager | separate review of [proposal](UI_WORKSPACE_MODEL.md); .03/.04; independent drafts; no fictitious backend sessions |
+| UI-ARCH.05 | Workspace Manager | approved [contract](UI_WORKSPACE_MODEL.md), .05.A–G; .03/.04; independent drafts; no fictitious backend sessions |
 | UI-ARCH.06 | Connection Manager UI | .03/.04 and backend connection API/typed framing/TLS; aligns with 17.C |
 | UI-ARCH.07 | Project Explorer | .05/.06 and approved schema; real object IDs and discovery promotion |
 | UI-ARCH.08 | Engineering DataGrid | .02/.04; measured virtualization; stable selection, sort/filter/copy |
@@ -20,4 +20,7 @@ Revision 2026-11-29. Approved to maintain a separate UI roadmap. Sequence below 
 UI-ARCH.02–04 can be developed with mock IPC, offline fixtures and existing single-session backend. Real independent monitoring requires B.3. Connection editor requires typed backend settings and ownership APIs. Complete outstanding C.3 items and C.4 before claiming communication acceptance; do not hide open criteria behind UI milestones. No automatic release after documentation or CI. No renumbering of backlog R identifiers.
 
 ## Workflow
-One bounded change per PR, document dependencies, exact SHA, regression evidence and known limitations. Windows-first CI/QA unchanged. Visual Windows testing and physical bench acceptance are separate. No feature implementation in .01. Proposed workspace detailed contract reviewed before .05; performance thresholds approved before becoming mandatory gates.
+One bounded change per PR, document dependencies, exact SHA, regression evidence and known limitations. Windows-first CI/QA unchanged. Visual Windows testing and physical bench acceptance are separate. No feature implementation in .01. Workspace behavior approved; implementation reviewed stage by stage; performance thresholds approved before becoming mandatory gates.
+
+## UI-PREVIEW.01 — Windows Preview delivery
+Parallel build infrastructure approved for rapid review. [Windows Preview](WINDOWS_PREVIEW.md): ZIP executable from exact branch SHA, separate app identity and configuration, no installer, no release. Initial implementation before .02; use preview feedback for .02–.11. Does not replace required CI, Windows QA or C.4.

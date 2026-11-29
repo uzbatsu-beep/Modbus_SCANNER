@@ -53,3 +53,6 @@ the official GitHub Release. Never use the QA artifact as an official release.
 - Verify installers on an **isolated Windows test machine**. A green GitHub workflow is not equivalent to successful installation or field testing.
 - The release preflight requires an explicitly identified successful QA run of the **exact final `main` SHA**, plus five CI checks and physical bench acceptance. A PR-branch QA run cannot substitute for final-main QA.
 - Follow [manual release policy](RELEASE_GATES.md), [field matrix](FIELD_VALIDATION_v1.0.1.md) and [dated audit](AUDIT_2026-11-21.md). Publication must remain manual.
+
+## Windows Preview
+[Windows Preview](WINDOWS_PREVIEW.md) — separate branch-level ZIP executable for visual review, not QA or official release evidence. / Отдельная ZIP-сборка для визуальной проверки; не заменяет Windows QA, CI или стендовую приёмку. Release gates unchanged.

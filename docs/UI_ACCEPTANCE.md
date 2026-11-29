@@ -20,3 +20,14 @@ Draft matrix for later implementation, all NOT RUN for UI-ARCH.01. Baseline sour
 | UI-A14 | Required CI, frontend tests, generated bindings, Windows QA exact SHA | NOT RUN |
   
 Retain [transport acceptance](CROSS_TOOL_FIELD_ACCEPTANCE.md) separately. No new release gates until reviewed. UI-ARCH.01 exit: linked docs, decision register, no functional change, normal CI; .02 and later implement relevant tests.
+
+## W-01–W-16 and Preview additions (all NOT RUN)
+| ID | Criterion |
+|---|---|
+| UI-A15 | Duplicate View shares existing session; New Session requires explicit start; opening/restore/eviction no I/O |
+| UI-A16 | Close last active view background/stop/cancel; failed stop remains visible; Stop All scoped and reports failures |
+| UI-A17 | Pinned Inspector independent of command target; tab pin/order/bulk close obey dirty and running guards |
+| UI-A18 | Fifth mounted view evicts inactive LRU, drafts independent; restore tabs and read parameters, not runtime/write/raw |
+| UI-A19 | Preview artifact exact SHA, checksum, visible PREVIEW title, independent config/WebView settings and no startup exchange; copy project |
+
+See [workspace contract](UI_WORKSPACE_MODEL.md) and [preview](WINDOWS_PREVIEW.md).

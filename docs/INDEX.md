@@ -86,3 +86,5 @@ These are target specifications, not claims of features already implemented. Exi
 - [CONNECTION_MANAGER](CONNECTION_MANAGER.md) — PR #17 phases, resource ownership and acceptance.
 
 - [FUNCTIONAL_INTEGRATION](FUNCTIONAL_INTEGRATION.md) — PR #18 approved B.1–B.4 contract.
+
+- [UI architecture](UI_ARCHITECTURE.md), [UI roadmap](UI_ROADMAP.md), [Workspace contract](UI_WORKSPACE_MODEL.md), [Windows Preview](WINDOWS_PREVIEW.md) — approved UI direction and preview feedback channel.

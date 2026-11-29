@@ -21,6 +21,8 @@ jobs:
           node-version: 22
       - name: Verify release gate positive and negative cases
         run: node --test scripts/verify-release-gates.test.mjs
+      - name: Verify Windows Preview config isolation
+        run: node --test scripts/verify-preview-config.test.mjs
       - name: Verify all package/Cargo/Tauri versions
         run: node scripts/check-release-version.mjs
       - name: Check Markdown cross-references and link-checker tests

@@ -121,3 +121,6 @@ Windows build повторно выполняет тесты, создаёт EXE
 
 ## Windows-first (PR #23)
 В повседневном PR/push CI выполняются Rust-тесты и проверка IPC на Windows, платформонезависимые Frontend/Governance и отдельный Windows QA. Нативные задачи Linux/macOS получают skipped, не PASS; из обязательных проверок действующего Ruleset на время разработки их нужно исключить. В завершение разработки на финальном SHA `main`: Actions → CI → Run workflow. Полный прогон должен содержать фактический PASS всех пяти задач; release gate проверяет их результаты отдельно. Перед релизом требуется вернуть пять обязательных контекстов, иначе release gate блокирует публикацию. Защита PR/тегов, стендовая приёмка и ручная публикация сохранены. Сборки Linux/macOS отложены до завершающего этапа. Историческое состояние Ruleset в аудите выше не актуально: при проверке PR #22 подтверждены 0 обязательных reviewer, разрешение обсуждений и strict CI.
+
+## Windows Preview
+[Windows Preview](WINDOWS_PREVIEW.md) — separate branch-level ZIP executable for visual review, not QA or official release evidence. / Отдельная ZIP-сборка для визуальной проверки; не заменяет Windows QA, CI или стендовую приёмку. Release gates unchanged.
