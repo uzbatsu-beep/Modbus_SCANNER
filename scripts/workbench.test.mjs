@@ -64,3 +64,57 @@ test("integer validation accepts signed context, rejects bad configuration",()=>
  assert.throws(()=>parseIntegerDraft("1",2,1),RangeError);
  assert.throws(()=>parseIntegerDraft("1",0,Infinity),RangeError);
 });
+
+import {parseAddress,formatAddress,changeAddressFormat,functionsFor,parseQuantity,parseAddressRange,parseUnitId,parseUnitRange,parseHex,formatHex} from "../src/domain/validation/modbus.ts";
+const addr=(format,raw)=>({format,raw});
+test("D.B DEC/HEX/Reference exact address conversion and mismatch rejection",()=>{
+ for(const [fc,prefix] of [[1,"0"],[2,"1"],[3,"4"],[4,"3"],[5,"0"],[6,"4"],[15,"0"],[16,"4"]]){
+  for(const n of [0,1,8193,9998,9999,65535]){
+   for(const format of ["dec","hex","ref6",...(n<=9998?["ref5"]:[])]){
+    const formatted=formatAddress(n,format,fc);assert.equal(formatted.ok,true);
+    assert.deepEqual(parseAddress(addr(format,formatted.value),fc),{ok:true,value:n});
+   }
+  }
+  assert.equal(formatAddress(0,"ref5",fc).value,prefix+"0001");
+  assert.equal(formatAddress(65535,"ref6",fc).value,prefix+"65536");
+  assert.equal(formatAddress(9999,"ref5",fc).error,"unrepresentable");
+ }
+ assert.equal(parseAddress(addr("ref5","30001"),3).error,"space");
+ assert.equal(parseAddress(addr("ref5","40000"),3).error,"range");
+ assert.equal(parseAddress(addr("ref6","465537"),3).error,"range");
+ assert.equal(parseAddress(addr("dec","40001"),3).value,40001);
+ assert.equal(parseAddress(addr("ref5","40001"),3).value,0);
+ for(const s of ["12ZZ","0x","-1","0x10000","1.5","FF "," F"])assert.equal(parseAddress(addr("hex",s),3).ok,false);
+ const invalid=addr("dec","12abc");assert.equal(changeAddressFormat(invalid,"hex",3).ok,false);assert.deepEqual(invalid,addr("dec","12abc"));
+ assert.deepEqual(changeAddressFormat(addr("dec","8193"),"hex",3),{ok:true,value:addr("hex","0x2001")});
+ assert.equal(changeAddressFormat(addr("dec","65535"),"ref5",3).error,"unrepresentable");
+ assert.deepEqual(changeAddressFormat(addr("dec",""),"hex",3),{ok:true,value:addr("hex","")});
+});
+test("D.B function contexts and quantity limits do not clamp draft",()=>{
+ assert.deepEqual(functionsFor("read"),[1,2,3,4]);assert.deepEqual(functionsFor("scan"),[1,2,3,4]);assert.deepEqual(functionsFor("write"),[5,6,16]);assert.ok(functionsFor("protocol").includes(15));
+ for(const [fc,max] of [[1,2000],[2,2000],[3,125],[4,125],[5,1],[6,1],[15,1968],[16,123]]){
+  assert.equal(parseQuantity(String(max),fc,65536-max).ok,true);
+  assert.equal(parseQuantity(String(max),fc,65537-max).error,"overflow");
+  assert.equal(parseQuantity(String(max+1),fc).error,"range");
+  for(const raw of ["0","-1","1.5","1e3","12x",""])assert.equal(parseQuantity(raw,fc).ok,false);
+ }
+ assert.equal(parseQuantity("1",43).error,"unsupported");
+ assert.equal(parseQuantity("1",3,65535).ok,true);assert.equal(parseQuantity("2",3,65535).error,"overflow");
+});
+test("D.B ranges and Unit ID policy distinguish full scan span from request",()=>{
+ assert.deepEqual(parseAddressRange(addr("dec","0"),addr("hex","FFFF"),3),{ok:true,value:{from:0,to:65535,count:65536}});
+ assert.equal(parseAddressRange(addr("dec","10"),addr("dec","9"),3).error,"order");
+ assert.equal(parseAddressRange(addr("dec","10"),addr("dec","65536"),3).error,"range");
+ for(const policy of ["serial","mbap"]){assert.equal(parseUnitId("0",policy).ok,false);assert.equal(parseUnitId("1",policy).ok,true);assert.equal(parseUnitId("256",policy).ok,false);}
+ assert.equal(parseUnitId("247","serial").ok,true);assert.equal(parseUnitId("248","serial").ok,false);assert.equal(parseUnitId("255","mbap").ok,true);
+ assert.deepEqual(parseUnitRange("1","247","serial"),{ok:true,value:{from:1,to:247,count:247}});assert.equal(parseUnitRange("2","1","serial").error,"order");
+});
+test("D.B strict word and byte parsing, malformed separators and overflow",()=>{
+ assert.deepEqual(parseHex("0x2001","word",1),{ok:true,value:[8193]});
+ assert.deepEqual(parseHex("0, 0xFFFF; 1234","words",3),{ok:true,value:[0,65535,4660]});
+ assert.deepEqual(parseHex("030000000A","bytes",5),parseHex("03 00 00 00 0A","bytes",5));
+ assert.equal(formatHex([0,65535],"words"),"0000 FFFF");assert.equal(formatHex([3,0,10],"bytes"),"03 00 0A");
+ for(const raw of ["12ZZ","10000","-1","0x","1e3Z","1,,2","1;","1, ;2",""])assert.equal(parseHex(raw,"words",3).ok,false);
+ for(const raw of ["0x03","3","03 0","03,04","030","03 GG","03 0000"])assert.equal(parseHex(raw,"bytes",20).ok,false);
+ assert.equal(parseHex("1 2","word",2).error,"length");assert.equal(parseHex("00 01","bytes",1).error,"length");assert.equal(parseHex("000102","bytes",2).error,"length");
+});

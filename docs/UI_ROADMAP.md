@@ -46,4 +46,7 @@ All EI-01–EI-12 accepted; see [ADR-014](adr/014-engineering-inputs.md).
 | .02.E | Broader screen migration | Parity and documented remaining limitations |
 | .02.F | Regression and Windows acceptance | Exact-build evidence |
 
-Each stage requires review before merge; PR numbering allocated by GitHub. D.A is the only implementation authorized to start now. Keep UI-010 in B.4; keep global and local Stop/Pause/Resume.
+Each stage requires review before merge; PR numbering allocated by GitHub. D.A accepted (PR #31, evidence PR #32); maintainer authorized D.B next. Keep UI-010 in B.4; keep global and local Stop/Pause/Resume.
+
+## .02.D.B — implementation scope
+B.1 pure address/FC/quantity/range validation; B.2 engineering inputs (AddressInput, FunctionCodeSelect, QuantityInput, UnitIdInput, AddressRangeInput, UnitIdRangeInput); B.3 common HEX editor; B.4 offline Gallery integration, regressions and targeted Preview review. These are subdivisions of UI-ARCH.02.D.B, not transport B.3/B.4. D.C transport policy and D.D live Scanner/Manual migration remain separate. No repeat of accepted D.A manual checks unless affected. No merge before review.
