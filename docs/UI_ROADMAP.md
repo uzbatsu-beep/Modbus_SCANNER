@@ -50,3 +50,6 @@ Each stage requires review before merge; PR numbering allocated by GitHub. D.A a
 
 ## .02.D.B — implementation scope
 B.1 pure address/FC/quantity/range validation; B.2 engineering inputs (AddressInput, FunctionCodeSelect, QuantityInput, UnitIdInput, AddressRangeInput, UnitIdRangeInput); B.3 common HEX editor; B.4 offline Gallery integration, regressions and targeted Preview review. These are subdivisions of UI-ARCH.02.D.B, not transport B.3/B.4. D.C transport policy and D.D live Scanner/Manual migration remain separate. No repeat of accepted D.A manual checks unless affected. No merge before review.
+
+## .02.D.C — communication component implementation
+Maintainer authorized D.C after D.B acceptance (PR #33 discussion, evidence PR #34 pending at branch creation). Bounded scope: D.C.1 seven-mode draft and capability audit; D.C.2 serial/endpoint/timing/TLS editors; D.C.3 IPv4 scope validation; D.C.4 offline Gallery and deterministic tests. See [D.C capability audit and targeted acceptance](UI_COMMUNICATION_ACCEPTANCE.md). D.D remains the working Scanner/Manual pilot; no unsupported mode or connect timeout exposed in live IPC. No repeat of D.A/D.B manual matrices unless impacted. No merge before review.
