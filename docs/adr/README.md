@@ -22,3 +22,5 @@ ADR-007 — Prototype schema break (maintainer-approved 2026-11-26): no legacy m
 - [ADR-010 — Managed Serial Runtime](010-managed-serial-runtime.md): exclusive session and staged serial migration.
 
 - [ADR-011 — Unified Communication Service](011-unified-communication-service.md): approved C.3 configuration, execution and lifecycle contract.
+
+- [ADR-012 — Modular Engineering Workbench UI](012-modular-engineering-ui.md): approved direction, detailed workspace proposal pending.

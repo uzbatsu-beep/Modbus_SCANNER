@@ -27,3 +27,6 @@ Status: active sessions, transport, actual period, RTT, errors
 
 ## Acceptance
 Validate on desktop at 1024x640 and larger, keyboard flow, multiple devices, slow/faulting endpoint, negative trend, large tag list, resize/docking and persistence. Collect operator feedback on actual isolated bench. See [POLLING_ENGINE](POLLING_ENGINE.md).
+
+## UI-ARCH.01 update (2026-11-29)
+See [UI architecture](UI_ARCHITECTURE.md), [design system](UI_DESIGN_SYSTEM.md), [workspace discussion](UI_WORKSPACE_MODEL.md), [intermediate roadmap](UI_ROADMAP.md). Approved direction does not imply workspace behavior is settled or implemented.

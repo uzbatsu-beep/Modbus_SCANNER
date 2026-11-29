@@ -1,6 +1,6 @@
 # Roadmap / Дорожная карта — Modbus Engineering Workbench
 
-**Revision: 2026-11-26.** Product direction and UI variant B approved; future implementation contracts remain subject to review. [VISION](VISION.md) · [BACKLOG R01–R30](BACKLOG.md) · [Previous roadmap](ROADMAP_LEGACY_2026-11-21.md) · [ADR](adr/README.md).
+**Revision: 2026-11-29.** Product direction and UI variant B approved; future implementation contracts remain subject to review. [VISION](VISION.md) · [BACKLOG R01–R30](BACKLOG.md) · [Previous roadmap](ROADMAP_LEGACY_2026-11-21.md) · [ADR](adr/README.md).
 
 ## Baseline
 Baseline at PR #25 start: main `47016ed905149b6e98336a016707cd72a33c31fd`, PR #12–#24 merged; Windows-first main CI and Windows QA passed. C.2.2–C.2.4 merged, C.2.5 automated checkpoint passed; remaining SR acceptance carried into C.3/C.4. Published v1.0.0 / manifests v1.0.1, physical acceptance not established. FC-aware tags, typed monitor and communication metrics are implemented. See [field validation](FIELD_VALIDATION_v1.0.1.md).
@@ -34,7 +34,7 @@ Prototype: correct data, reliable communication, distinctive engineering workflo
 | #22 | C.2.1 Exclusive Serial Session | R20/R03 | merged, foundation and seven regressions |
 | #23 | Windows-first CI policy | R20 | merged; routine Windows validation, final full-platform gate |
 | #24 | C.2.2–C.2.5 Serial Migration | R20/R03 | merged; automated checkpoint only, remaining SR acceptance carried forward |
-| #25 | C.3 Protocol & Cross-Tool Integration | R20/R03 | approved C.3.1–C.3.7, [contract](CROSS_TOOL_INTEGRATION.md); foundation checkpoint in progress |
+| #25 | C.3 Protocol & Cross-Tool Integration | R20/R03 | approved C.3.1–C.3.7, [contract](CROSS_TOOL_INTEGRATION.md); merged at `c153f5f`; outstanding contract items and physical acceptance remain open |
 | #26 | C.4 B.2 Integration Acceptance | R20/R03 | full B.2 regression and acceptance before B.3 |
 | #27 | 17.B.3 Independent Monitoring | R20/R01 | independent per-connection monitor loops and scoped stop |
 | #28 | 17.B.4 Diagnostics & Regression | R04/R20 | queue metrics, Logger and integration acceptance |
@@ -67,3 +67,6 @@ R15, R23, R27, R28 are follow-up P2 features; R03 expanded, R17 and R&D R18/R30 
 Windows-first policy approved after PR #22: Windows native CI/QA during iterative development; Linux/macOS native checks deferred to explicit final CI, followed by final platform packaging and verification. See [release gates](RELEASE_GATES.md).
 
 Development Ruleset: require Frontend, Governance and Windows backend only; remove Linux/macOS required contexts in live settings. Final acceptance restores both via main-final.json and requires actual successful manual full CI on exact main SHA.
+
+## Parallel UI architecture track
+Maintainer approved Modular Engineering Workbench, project hierarchy, Design System, density and incremental migration on 2026-11-29. See [UI architecture](UI_ARCHITECTURE.md) and [intermediate UI roadmap](UI_ROADMAP.md). Workspace details are for review. PR numbers above are indicative scope labels, not reserved numbers. C.4/B.3/B.4 communication obligations remain unchanged.
