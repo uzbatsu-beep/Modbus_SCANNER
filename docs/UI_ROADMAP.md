@@ -24,3 +24,6 @@ One bounded change per PR, document dependencies, exact SHA, regression evidence
 
 ## UI-PREVIEW.01 — Windows Preview delivery
 Parallel build infrastructure approved for rapid review. [Windows Preview](WINDOWS_PREVIEW.md): ZIP executable from exact branch SHA, separate app identity and configuration, no installer, no release. Initial implementation before .02; use preview feedback for .02–.11. Does not replace required CI, Windows QA or C.4.
+
+## UI-ARCH.02 sequence
+.A–B token extraction, left tool navigation, RU/ENG and Component Gallery; .C basic components; .D engineering controls; .E migration; .F regressions and Windows acceptance. Review via [Windows Preview](WINDOWS_PREVIEW.md). W-01–W-16 runtime and C.4/B.3/B.4 remain separate.

@@ -23,3 +23,6 @@ Visualization: TrendChart, Oscilloscope, BitViewer; acquisition independent of r
   
 ## Migration
 Extract CSS tokens from [main.css](../src/styles/main.css) first; maintain compatibility aliases and current layout. Migrate high-reuse controls one feature at a time. Test dark/light, each density, keyboard and RU/EN. No new UI framework in this phase. If a library is later considered, compare license, offline bundling, accessibility, API stability and measured performance.
+
+## UI-ARCH.02.A–B — Preview feedback (2026-11-29)
+Maintainer approved Gallery and design principles; Preview feedback requested removing redundant non-functional top menus, moving tools to left panel and short single-language RU/ENG. Single header retains language/theme, panel visibility/reset and active-operation controls. Left navigation covers existing routes and result contexts; restore hidden panel via header. Settings retains project files/diagnostics. Results internal context tabs retained until Workspace Manager. Tokens extracted, density persisted separately, 24/32/42 CSS-px row targets; actual dimensions subject to content/DPI. Gallery synthetic only, inline vector icons, no dependencies. .02.C–F remain later. No backend change.

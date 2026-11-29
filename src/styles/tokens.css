@@ -1,0 +1,35 @@
+/* Shared semantic palette and density; compatibility aliases. */
+:root {
+  --bg: #1a1c20;
+  --bg-panel: #23262c;
+  --bg-input: #2c3038;
+  --border: #3a3f48;
+  --fg: #d7dae0;
+  --fg-dim: #8b919c;
+  --accent: #4a9eff;
+  --accent-hover: #6bb1ff;
+  --ok: #4caf50;
+  --warn: #ffb74d;
+  --error: #ef5350;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f6f9;
+  --bg-panel: #ffffff;
+  --bg-input: #eef1f6;
+  --border: #d3d9e2;
+  --fg: #242a33;
+  --fg-dim: #6b7483;
+  --accent: #1f6feb;
+  --accent-hover: #1a5fd0;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --error: #c52828;
+}
+:root { --wb-gap: 6px; --wb-control: 28px; --wb-pad: 8px; --wb-font: 12px; --wb-selected: #2d3a4d; --wb-hover: #303843; --wb-log: #14161a; }
+:root[data-theme="light"] { --wb-selected:#dce8fb; --wb-hover:#e3e9f0; --wb-log:#f2f5f9; }
+:root{color-scheme:dark;--ui-row:24px;--ui-control:28px;--ui-space:6px;--ui-radius:4px;--ui-font:12px;--ui-row-pad:3px;--ui-focus:var(--accent);--wb-gap:var(--ui-space);--wb-control:var(--ui-control);--wb-font:var(--ui-font)}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-density="standard"]{--ui-row:32px;--ui-control:34px;--ui-space:8px;--ui-font:13px;--ui-row-pad:6px}
+:root[data-density="comfort"]{--ui-row:42px;--ui-control:42px;--ui-space:10px;--ui-font:14px;--ui-row-pad:10px}
