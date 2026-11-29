@@ -43,8 +43,9 @@ export function parseHost(raw:string):Result<string>{
  if(!raw)return fail("required");
  if(/^[0-9.]+$/.test(raw)){const ip=parseIpv4(raw);return ip.ok?ok(raw):ip;}
  // ASCII hostname only; no URL, port, whitespace, ambiguous numeric IPv4 or IPv6.
- if(raw.length>253||!raw.split(".").every(p=>/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(p)))return fail("syntax");
- if(/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(raw.split(".").at(-1)??""))return fail("syntax");
+ const labels=raw.split(".");
+ if(raw.length>253||!labels.every(p=>/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(p)))return fail("syntax");
+ if(/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(labels[labels.length-1]??""))return fail("syntax");
  return ok(raw);
 }
 export function parseEndpoint(d:EndpointDraft,m:NetworkMode):Result<{host:string;port:number}>{
