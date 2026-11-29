@@ -82,3 +82,15 @@ D.A acceptance: 7/7 groups accepted within stated scope. No physical transport a
 ### Proposed regression policy refinement
 
 Record each completed block immediately in the PR discussion, tied to exact tested SHA/build and evidence; consolidate into this document at stage closure. Reuse confirmed results on unchanged builds; select regression tests based on impacted code when a new build changes behavior. Prefer automatic architecture checks for primitive/Gallery dependency boundaries (no communication IPC), with targeted manual isolation checks only when relevant dependencies change. This is a proposed follow-up improvement, not implemented by this documentation change. Full theme/density matrix remains appropriate for shared token/layout changes and final Windows acceptance. Do not treat unchanged counters in one scenario as universal proof of IPC isolation.
+
+## .02.D.B — targeted acceptance (NOT RUN)
+| ID | Criterion |
+|---|---|
+| DB-01 | DEC/HEX/REF5/REF6 round-trip with 8193, 0, 65535; REF5 unrepresentable at 9999; Reference prefix follows FC; DEC 40001 differs from REF5 40001; invalid draft retained on failed switch |
+| DB-02 | Context filters read/scan FC01–04, Manual write FC05/06/16, protocol fixture includes FC15 (0x0F); invalid prior selection not silently replaced; quantity limits and address overflow, no coercion |
+| DB-03 | Address range 0–65535 count 65536, reversed invalid; serial Unit ID 1–247 vs MBAP 1–255; zero rejected, reversed Unit ID range invalid |
+| DB-04 | HEX word/list and byte mode normalized output; reject partial tokens, odd nibble, malformed separators, item limit overflow; raw input preserved |
+| DB-05 | New engineering sections readable in both languages and representative narrow layout; keyboard labels/errors accessible. No full D.A matrix repeat unless impacted |
+| DB-06 | Pure validator regressions, code boundary inspection, CI/Windows QA/exact-SHA Windows Preview; targeted manual review; no live communication or physical acceptance |
+
+Existing D.A results retained. Automated tests do not establish WebView visual behavior. No release or live request integration in D.B.
