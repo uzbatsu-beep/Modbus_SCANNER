@@ -7,7 +7,8 @@ use ts_rs::TS;
 use crate::communication::configuration::{
     network_definition, serial_definition, NetworkProtocol,
 };
-use crate::modbus::common::{SerialMode, TransportKind, UnitId};
+use crate::modbus::common::{ModbusError, SerialMode, TransportKind, UnitId};
+use crate::modbus::frame::{parse_tcp_response, validate_response_function, Pdu};
 use crate::scanner::types::SerialPortParams;
 use crate::transport::{
     connection::{ConnectionDefinition, TransportConfig},
@@ -68,6 +69,28 @@ impl WireFormat {
                 frame
             }
         }
+    }
+
+    /// Shared structured response decoder for all seven modes.
+    pub fn verify_response(self, unit: u8, function: u8, adu: &[u8], tx: u16) -> Result<Pdu, ModbusError> {
+        let pdu = match self {
+            Self::Mbap => parse_tcp_response(adu, unit, tx)?,
+            Self::Rtu => {
+                let frame = crate::modbus::rtu::decode(adu)?;
+                if frame.unit_id.0 != unit {
+                    return Err(ModbusError::UnitIdMismatch { expected: unit, actual: frame.unit_id.0 });
+                }
+                frame.pdu
+            }
+            Self::Ascii => {
+                let frame = crate::modbus::ascii::decode(adu)?;
+                if frame.unit_id.0 != unit {
+                    return Err(ModbusError::UnitIdMismatch { expected: unit, actual: frame.unit_id.0 });
+                }
+                frame.pdu
+            }
+        };
+        validate_response_function(pdu, function)
     }
 
     /// Recognize the destination even in a malformed full ADU. Do not repair
@@ -137,7 +160,8 @@ pub struct NetworkEndpoint {
 /// Seven legal transport variants. Unit ID and operation timing are not here.
 /// The existing NetworkProtocol/SerialMode constructors own runtime mapping.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum ConnectionConfig {
     SerialRtu { serial: SerialPortParams },
     SerialAscii { serial: SerialPortParams },
@@ -210,6 +234,65 @@ fn validate_tls(tls: &TlsParams) -> TransportResult<()> {
 }
 
 impl ConnectionConfig {
+    pub fn kind(&self) -> TransportKind {
+        match self {
+            Self::SerialRtu { .. } => TransportKind::Rtu,
+            Self::SerialAscii { .. } => TransportKind::Ascii,
+            Self::TcpMbap { .. } | Self::TcpRtu { .. } | Self::TcpTls { .. } => TransportKind::Tcp,
+            Self::UdpMbap { .. } | Self::UdpRtu { .. } => TransportKind::Udp,
+        }
+    }
+    pub fn wire(&self) -> WireFormat {
+        match self {
+            Self::SerialRtu { .. } | Self::TcpRtu { .. } | Self::UdpRtu { .. } => WireFormat::Rtu,
+            Self::SerialAscii { .. } => WireFormat::Ascii,
+            _ => WireFormat::Mbap,
+        }
+    }
+    pub fn serial(&self) -> Option<&SerialPortParams> {
+        match self {
+            Self::SerialRtu { serial } | Self::SerialAscii { serial } => Some(serial),
+            _ => None,
+        }
+    }
+    pub fn network_endpoint(&self) -> Option<&NetworkEndpoint> {
+        match self {
+            Self::TcpMbap { endpoint, .. } | Self::TcpRtu { endpoint, .. } | Self::TcpTls { endpoint, .. }
+            | Self::UdpMbap { endpoint } | Self::UdpRtu { endpoint } => Some(endpoint),
+            _ => None,
+        }
+    }
+    pub fn endpoint(&self) -> &str {
+        match self {
+            Self::SerialRtu { serial } | Self::SerialAscii { serial } => &serial.port_name,
+            Self::TcpMbap { endpoint, .. } | Self::TcpRtu { endpoint, .. } | Self::TcpTls { endpoint, .. }
+            | Self::UdpMbap { endpoint } | Self::UdpRtu { endpoint } => &endpoint.host,
+        }
+    }
+    pub fn port(&self) -> Option<u16> {
+        self.network_endpoint().map(|endpoint| endpoint.port.unwrap_or(
+            if matches!(self, Self::TcpTls { .. }) { 802 } else { 502 }))
+    }
+    pub fn serial_mode(serial: SerialPortParams, mode: SerialMode) -> Self {
+        match mode { SerialMode::Rtu => Self::SerialRtu { serial }, SerialMode::Ascii => Self::SerialAscii { serial } }
+    }
+    pub fn network(endpoint: NetworkEndpoint, protocol: NetworkProtocol, connect_timeout_ms: u32) -> Self {
+        match protocol {
+            NetworkProtocol::TcpMbap => Self::TcpMbap { endpoint, connect_timeout_ms },
+            NetworkProtocol::TcpRtu => Self::TcpRtu { endpoint, connect_timeout_ms },
+            NetworkProtocol::TcpTls { tls } => Self::TcpTls { endpoint, connect_timeout_ms, tls },
+            NetworkProtocol::UdpMbap => Self::UdpMbap { endpoint },
+            NetworkProtocol::UdpRtu => Self::UdpRtu { endpoint },
+        }
+    }
+    pub fn with_host(mut self, host: String) -> Self {
+        match &mut self {
+            Self::TcpMbap { endpoint, .. } | Self::TcpRtu { endpoint, .. } | Self::TcpTls { endpoint, .. }
+            | Self::UdpMbap { endpoint } | Self::UdpRtu { endpoint } => endpoint.host = host,
+            _ => {}
+        }
+        self
+    }
     /// Convert validated settings to the existing authoritative worker definition.
     /// No resource is registered/acquired and no connection is opened here.
     pub fn definition(&self, name: &str) -> TransportResult<ConnectionDefinition> {
@@ -286,6 +369,12 @@ mod tests {
             assert_eq!(encoded["mode"], mode);
             let decoded: ConnectionConfig = serde_json::from_value(encoded.clone()).unwrap();
             assert_eq!(serde_json::to_value(&decoded).unwrap(), encoded);
+            let target = crate::scanner::types::DeviceTarget {connection:decoded.clone(),unit_id:1};
+            let encoded_target=serde_json::to_value(&target).unwrap();
+            let target:crate::scanner::types::DeviceTarget=serde_json::from_value(encoded_target.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&target).unwrap(),encoded_target);
+            assert_eq!(target.wire(),wire);
+            assert_eq!(WireFormat::from_definition(&target.definition("target").unwrap()),wire);
             let d = decoded.definition("test").unwrap();
             assert_eq!(WireFormat::from_definition(&d), wire);
             match d.transport {
@@ -377,5 +466,20 @@ mod raw_policy_tests {
         assert_eq!(WireFormat::from_scan(TransportKind::Tcp,TcpFraming::Rtu,false),WireFormat::Rtu);
         assert_eq!(WireFormat::from_scan(TransportKind::Udp,TcpFraming::Mbap,true),WireFormat::Mbap);
         assert_eq!(WireFormat::Ascii.raw_unit(b":ff"),Some(255));
+    }
+}
+
+#[cfg(test)]
+mod response_policy_tests {
+    use super::*;
+    #[test]
+    fn common_response_decoder_checks_unit_function_and_mbap_transaction() {
+        for wire in [WireFormat::Rtu,WireFormat::Ascii,WireFormat::Mbap] {
+            let adu=wire.encode(7,&[3,2,0,42],19);
+            assert_eq!(wire.verify_response(7,3,&adu,19).unwrap().to_bytes(),vec![3,2,0,42]);
+            assert!(wire.verify_response(8,3,&adu,19).is_err());
+            assert!(wire.verify_response(7,4,&adu,19).is_err());
+            if wire==WireFormat::Mbap { assert!(wire.verify_response(7,3,&adu,20).is_err()); }
+        }
     }
 }

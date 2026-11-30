@@ -19,8 +19,8 @@ test("layout fit retains center and never mutates saved widths or visibility",()
  assert.equal(state.right,520);assert.equal(state.rightVisible,true);
 });
 test("grouping distinguishes port and framing and preserves unit identity",()=>{
- const r=(key,unit,port=502,serial_mode=null)=>({key,target:{kind:"tcp",endpoint:"localhost",port,unit_id:unit,serial:null,serial_mode}});
- const gs=groupDevices([r("b",2),r("a",1),r("c",1,503),r("d",1,502,"ascii")]);
+ const r=(key,unit,port=502,mode="tcp_mbap")=>({key,target:{connection:{mode,endpoint:{host:"localhost",port},connect_timeout_ms:2000},unit_id:unit}});
+ const gs=groupDevices([r("b",2),r("a",1),r("c",1,503),r("d",1,502,"tcp_rtu")]);
  assert.equal(gs.length,3);
  assert.deepEqual(gs.find(g=>g.records.length===2).records.map(r=>r.key),["a","b"]);
 });
@@ -172,4 +172,12 @@ test("D.D.A UDP endpoint requires literal IPv4 while TCP permits hostname",()=>{
   assert.deepEqual(parseEndpoint({host:"192.0.2.1",port:"1502",overridePort:true},m),{ok:true,value:{host:"192.0.2.1",port:1502}});
  }
  for(const m of ["tcp_mbap","tcp_rtu","tcp_tls"])assert.equal(parseEndpoint({host:"plc-01.local",port:"502",overridePort:false},m).ok,true);
+});
+
+import {basicTarget,targetMode,targetEndpoint,targetPort} from "../src/types/deviceTarget.ts";
+test("D.D.A canonical target projection retains exact protocol and defaults",()=>{
+ const tls={connection:{mode:"tcp_tls",endpoint:{host:"192.0.2.1",port:null},connect_timeout_ms:4000,tls:{client_cert:null,client_key:null}},unit_id:255};
+ assert.equal(targetMode(tls),"tcp_tls");assert.equal(targetPort(tls),802);assert.equal(targetEndpoint(tls),"192.0.2.1");
+ const serial={port_name:"COM7",baud_rate:19200,data_bits:"seven",parity:"even",stop_bits:"two"};
+ const target=basicTarget("ascii","",502,1,serial);assert.equal(targetMode(target),"serial_ascii");assert.equal(targetEndpoint(target),"COM7");assert.equal(targetPort(target),null);assert.deepEqual(target.connection.serial,serial);
 });

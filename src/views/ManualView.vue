@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { api } from "@/api/mod";
 import type { ManualResponse } from "@/types/ipc";
 import { FC } from "@/types/ipc";
+import { basicTarget } from "@/types/deviceTarget";
 import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
@@ -36,27 +37,10 @@ const lastResponse = ref<ManualResponse | null>(null);
 const lastAction = ref<string>("");
 
 const isSerial = computed(() => form.kind === "rtu" || form.kind === "ascii");
-const serialMode = computed<"rtu" | "ascii">((): "rtu" | "ascii" =>
-  form.kind === "ascii" ? "ascii" : "rtu"
-);
-
 function buildTarget() {
-  return {
-    kind: form.kind,
-    endpoint: isSerial.value ? form.port_name : form.endpoint,
-    port: isSerial.value ? null : form.port,
-    unit_id: form.unit_id,
-    serial: isSerial.value
-      ? {
-          port_name: form.port_name,
-          baud_rate: form.baud_rate,
-          data_bits: "eight" as const,
-          parity: "none" as const,
-          stop_bits: "one" as const,
-        }
-      : null,
-    serial_mode: isSerial.value ? serialMode.value : null,
-  };
+  return basicTarget(form.kind,form.endpoint,form.port,form.unit_id,{
+    port_name:form.port_name,baud_rate:form.baud_rate,data_bits:"eight",parity:"none",stop_bits:"one",
+  });
 }
 
 function buildTiming(retries = form.retries) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { targetEndpoint, targetPort, targetMode } from "@/types/deviceTarget";
 import { t } from "@/i18n";
 import { computed, ref, watch } from "vue";
 
@@ -107,10 +108,10 @@ async function exportResults() {
     <template v-else>
       <div class="detail-grid">
         <div><span class="lbl">{{ t("key") }}:</span> <span class="mono">{{ dev.key }}</span></div>
-        <div><span class="lbl">{{ t("transportCol") }}:</span> {{ dev.target.kind.toUpperCase() }}</div>
+        <div><span class="lbl">{{ t("transportCol") }}:</span> {{ targetMode(dev.target).toUpperCase() }}</div>
         <div>
           <span class="lbl">{{ t("address") }}:</span>
-          <span class="mono">{{ dev.target.endpoint }}{{ dev.target.port ? ":" + dev.target.port : "" }}</span>
+          <span class="mono">{{ targetEndpoint(dev.target) }}{{ targetPort(dev.target) ? ":" + targetPort(dev.target) : "" }}</span>
         </div>
         <div><span class="lbl">Unit ID:</span> {{ dev.target.unit_id }}</div>
       </div>

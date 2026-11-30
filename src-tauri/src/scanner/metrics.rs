@@ -149,7 +149,7 @@ impl Metrics {
         c.add(s,interval,jitter);
         // Full target, including serial framing and port, is the device identity.
         let key=serde_json::to_string(&w.target).unwrap_or_else(|_|w.key.clone());
-        let label=format!("{:?} {}:{} / Unit {}",w.target.kind,w.target.endpoint,w.target.port.map_or_else(||"-".into(),|p|p.to_string()),w.target.unit_id);
+        let label=format!("{:?} {}:{} / Unit {}",w.target.kind(),w.target.endpoint(),w.target.port().map_or_else(||"-".into(),|p|p.to_string()),w.target.unit_id);
         self.devices.entry(key.clone()).or_insert_with(||Accumulator::new(key,label)).add(s,interval,jitter);
         self.session.add(s,interval,jitter);
     }
@@ -171,7 +171,7 @@ mod tests {
     use crate::modbus::common::TransportKind;
     use crate::scanner::types::DeviceTarget;
     fn watch(key:&str,unit:u8)->MonitorWatch{
-        MonitorWatch{key:key.into(),target:DeviceTarget{kind:TransportKind::Tcp,endpoint:"localhost".into(),port:Some(502),unit_id:unit,serial:None,serial_mode:None},function:3,address:0,quantity:1,name:None,unit:None,tag_id:None,spec:None}
+        MonitorWatch{key:key.into(),target:DeviceTarget::tcp_mbap("localhost".into(),Some(502),unit),function:3,address:0,quantity:1,name:None,unit:None,tag_id:None,spec:None}
     }
     fn sample(t:u64,q:DataQuality,rtt:Option<u64>)->MonitorSample{
         MonitorSample{sequence:t,timestamp_ms:0,elapsed_us:t,timing:TransactionTiming{rtt_us:rtt,tx_complete:true,rx_complete:rtt.is_some(),tx_bytes:12,rx_bytes:if rtt.is_some(){11}else{0},..Default::default()},raw:None,value:None,quality:q,exception_code:(q==DataQuality::ModbusException).then_some(2),detail:None}

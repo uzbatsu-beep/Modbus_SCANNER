@@ -141,14 +141,7 @@ mod tests {
         );
         let record = DeviceRecord {
             key: "tcp:1.2.3.4:502:1".into(),
-            target: crate::scanner::types::DeviceTarget {
-                kind: crate::modbus::common::TransportKind::Tcp,
-                endpoint: "1.2.3.4".into(),
-                port: Some(502),
-                unit_id: 1,
-                serial: None,
-                serial_mode: None,
-            },
+            target: crate::scanner::types::DeviceTarget::tcp_mbap("1.2.3.4".into(),Some(502),1),
             probes: HashMap::new(),
             registers,
             device_identification: None,

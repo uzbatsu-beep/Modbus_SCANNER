@@ -2,9 +2,10 @@
 import { t, fcLabel } from "@/i18n";
 import FormField from "@/ui/FormField.vue";
 import FormGrid from "@/ui/FormGrid.vue";
-import { computed, reactive } from "vue";
+import { computed, reactive, ref, toRaw } from "vue";
 
-import type { ManualTarget, RegisterScanMode, ScanTarget } from "@/types/ipc";
+import type { DeviceTarget, RegisterScanMode, ScanTarget } from "@/types/ipc";
+import { basicTarget, targetEndpoint, targetPort, targetMode } from "@/types/deviceTarget";
 import { useDevicesStore } from "@/stores/devices";
 import { useScannerStore } from "@/stores/scanner";
 
@@ -27,46 +28,29 @@ const form = reactive({
   batch: 0,
 });
 
+const selectedTarget=ref<DeviceTarget|null>(null);
 const isSerial = computed(() => form.kind === "rtu" || form.kind === "ascii");
 const validRange = computed(()=>Number.isInteger(form.start)&&Number.isInteger(form.end)&&form.start>=0&&form.end<=65535&&form.start<=form.end);
 const canStart = computed(
   () =>
-    form.endpoint.trim().length > 0 &&
+    (selectedTarget.value!==null || (isSerial.value?form.serial_port.trim().length>0:form.endpoint.trim().length>0)) &&
     validRange.value &&
     scanner.canStart
 );
 
 function useSelected() {
-  const dev = devices.selected;
+  const dev=devices.selected;
   if (!dev) return;
-  form.kind = dev.target.kind;
-  form.endpoint = dev.target.endpoint;
-  form.port = dev.target.port ?? 502;
-  form.unit_id = dev.target.unit_id;
-  if (dev.target.serial) form.baud_rate = dev.target.serial.baud_rate;
+  // Snapshot the exact discovered mode and access settings. No reconstruction
+  // from global scan framing or default serial parameters.
+  selectedTarget.value=structuredClone(toRaw(dev.target));
+  form.unit_id=dev.target.unit_id;
 }
-
-function target(): ManualTarget {
-  return {
-    kind: form.kind,
-    endpoint: isSerial.value ? form.serial_port.trim() : form.endpoint.trim(),
-    port: isSerial.value ? null : form.port,
-    unit_id: form.unit_id,
-    serial: isSerial.value
-      ? {
-          port_name: form.serial_port.trim(),
-          baud_rate: form.baud_rate,
-          data_bits: "eight",
-          parity: "none",
-          stop_bits: "one",
-        }
-      : null,
-    serial_mode: isSerial.value
-      ? form.kind === "ascii"
-        ? "ascii"
-        : "rtu"
-      : null,
-  };
+function target(): DeviceTarget {
+  if (selectedTarget.value) return {...selectedTarget.value,unit_id:form.unit_id};
+  return basicTarget(form.kind,form.endpoint.trim(),form.port,form.unit_id,{
+    port_name:form.serial_port.trim(),baud_rate:form.baud_rate,data_bits:"eight",parity:"none",stop_bits:"one",
+  });
 }
 
 function start() {
@@ -90,7 +74,7 @@ function start() {
     <div class="panel-title">{{ t("regScanTitle") }}</div>
 
     <FormGrid class="">
-      <FormField :label='t("transport")'><select v-model="form.kind" :disabled="scanner.isRunning">
+      <FormField :label='t("transport")'><span v-if="selectedTarget">{{ targetMode(selectedTarget) }}</span><select v-else v-model="form.kind" :disabled="scanner.isRunning">
         <option value="tcp">TCP</option>
         <option value="udp">UDP</option>
         <option value="rtu">RTU (serial)</option>
@@ -100,14 +84,15 @@ function start() {
       <button v-if="devices.selected" :disabled="scanner.isRunning" @click="useSelected">
         {{ t("fromSelected") }}
       </button>
+      <button v-if="selectedTarget" :disabled="scanner.isRunning" @click="selectedTarget=null">{{ t("transport") }}: {{ targetEndpoint(selectedTarget) }}{{ targetPort(selectedTarget) ? ":"+targetPort(selectedTarget) : "" }} ×</button>
     </FormGrid>
 
-    <FormGrid v-if="!isSerial" class="">
+    <FormGrid v-if="!selectedTarget && !isSerial" class="">
       <FormField :label='t("host")'><input v-model="form.endpoint" placeholder="192.168.1.1" :disabled="scanner.isRunning" /></FormField>
       <FormField :label='t("port")'><input v-model.number="form.port" type="number" min="1" max="65535" :disabled="scanner.isRunning" /></FormField>
     </FormGrid>
 
-    <FormGrid v-else class="">
+    <FormGrid v-else-if="!selectedTarget" class="">
       <FormField :label='t("port")'><input v-model="form.serial_port" placeholder="COM3" :disabled="scanner.isRunning" /></FormField>
       <FormField :label='t("baud")'><input v-model.number="form.baud_rate" type="number" :disabled="scanner.isRunning" /></FormField>
     </FormGrid>

@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::modbus::common::TransportKind;
+use crate::communication::contract::{ConnectionConfig, WireFormat};
 use crate::modbus::decode::{DataType, DecodeSpec, DecodedValue};
 use crate::modbus::frame::DeviceIdentification;
 use crate::transport::tcp::TcpFraming;
@@ -157,18 +158,32 @@ pub enum IpTransportKind {
     Udp,
 }
 
-/// One device address (serial unit id or IP + unit id for gateways).
+/// One device target; the connection variant is the authoritative transport.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
 pub struct DeviceTarget {
-    pub kind: TransportKind,
-    /// Serial: port name; TCP/UDP: host.
-    pub endpoint: String,
-    /// TCP/UDP port.
-    pub port: Option<u16>,
-    /// Unit id (TCP: usually 1 or 255; gateways route to serial slaves).
+    pub connection: ConnectionConfig,
     pub unit_id: u8,
-    pub serial: Option<SerialPortParams>,
-    pub serial_mode: Option<SerialMode>,
+}
+impl DeviceTarget {
+    pub fn kind(&self) -> TransportKind { self.connection.kind() }
+    pub fn wire(&self) -> WireFormat { self.connection.wire() }
+    pub fn endpoint(&self) -> &str { self.connection.endpoint() }
+    pub fn port(&self) -> Option<u16> { self.connection.port() }
+    pub fn serial(&self) -> Option<&SerialPortParams> { self.connection.serial() }
+    pub fn definition(&self, name: &str) -> crate::transport::TransportResult<crate::transport::connection::ConnectionDefinition> {
+        self.wire().validate_unit(self.unit_id)?;
+        self.connection.definition(name)
+    }
+    pub fn tcp_mbap(host: String, port: Option<u16>, unit_id: u8) -> Self {
+        Self { connection: ConnectionConfig::TcpMbap {
+            endpoint: crate::communication::contract::NetworkEndpoint { host, port },
+            connect_timeout_ms: crate::communication::configuration::DEFAULT_TCP_CONNECT_TIMEOUT_MS,
+        }, unit_id }
+    }
+    pub fn serial_target(serial: SerialPortParams, mode: SerialMode, unit_id: u8) -> Self {
+        Self { connection: ConnectionConfig::serial_mode(serial, mode), unit_id }
+    }
 }
 
 /// A register/coil range to probe with a function code.

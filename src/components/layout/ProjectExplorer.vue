@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { targetEndpoint, targetMode } from "@/types/deviceTarget";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "@/i18n";
@@ -12,7 +13,7 @@ const devices=useDevicesStore(), settings=useSettingsStore(), wb=useWorkbenchSto
 function openTool(item:ToolNavItem){if("result" in item)wb.resultTab=item.result;void router.push(item.path);}
 
 const query=ref(""), closed=ref(new Set<string>()), error=ref("");
-const groups=computed(()=>groupDevices(devices.records.filter(d=>[d.key,d.target.endpoint,d.target.kind,String(d.target.unit_id)].some(s=>s.toLowerCase().includes(query.value.trim().toLowerCase())))));
+const groups=computed(()=>groupDevices(devices.records.filter(d=>[d.key,targetEndpoint(d.target),targetMode(d.target),String(d.target.unit_id)].some(s=>s.toLowerCase().includes(query.value.trim().toLowerCase())))));
 function toggle(key:string) { const next=new Set(closed.value); if(next.has(key)) next.delete(key); else next.add(key); closed.value=next; }
 function select(key:string) { devices.select(key); wb.resultTab="registers"; void router.push("/results"); }
 async function refresh() { error.value=""; try {await devices.refresh();} catch(e){error.value=String(e);} }

@@ -59,3 +59,5 @@ D.C accepted 38/38 manual subchecks (PR #36). [ADR-015](adr/015-unified-ipc-conn
 
 ### D.D.A checkpoint transition (2026-11-30)
 PR #37 initial checkpoint merged with successful Windows-first gates. D.D.A continues on a follow-up PR: .2a shared wire encoding and Unit ID policy; .2b typed IPC propagation; .3 identity/persistence; .4 final regression. See [development evidence](UI_CONNECTION_FOUNDATION.md). No overall acceptance or merge authorization implied.
+
+D.D.A.2b unified target and common decoder follow PR #38 merge. Project v3 schema boundary accompanies the incompatible target shape. D.D.A.3 completes identity and mode persistence; D.D.A.4 verifies CF matrix. No UI redesign or additional feature scope.

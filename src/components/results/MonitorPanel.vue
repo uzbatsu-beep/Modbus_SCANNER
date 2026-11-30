@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { targetEndpoint } from "@/types/deviceTarget";
 import { t } from "@/i18n";
 import { computed, reactive, ref, watch, onMounted, onUnmounted } from "vue";
 import { trendSegments, rttTrend } from "@/types/measurement";
@@ -83,7 +84,7 @@ const available = computed(() => {
     points.push({ label, watch: {
       key: "raw:" + JSON.stringify([dev.key, registerKey(r.function, r.address)]),
       target: dev.target, function: r.function, address: r.address, quantity: 1,
-      name: `${dev.target.endpoint}/${dev.target.unit_id} · ${label}`, unit: null, tag_id: null, spec: null,
+      name: `${targetEndpoint(dev.target)}/${dev.target.unit_id} · ${label}`, unit: null, tag_id: null, spec: null,
     } });
   }
   for (const tag of settings.config.tags.filter(t => t.source.start.device_key === dev.key)) {
@@ -92,7 +93,7 @@ const available = computed(() => {
     const label = `${tag.name} · FC${String(fc).padStart(2,"0")} · 0x${start.address.toString(16).padStart(4,"0")} × ${quantity} · ${tag.spec.data_type.toUpperCase()}`;
     points.push({ label, watch: {
       key: "tag:" + tag.id, target: dev.target, function: fc, address: start.address, quantity,
-      name: `${dev.target.endpoint}/${dev.target.unit_id} · ${label}`, unit: tag.unit, tag_id: tag.id, spec: { ...tag.spec },
+      name: `${targetEndpoint(dev.target)}/${dev.target.unit_id} · ${label}`, unit: tag.unit, tag_id: tag.id, spec: { ...tag.spec },
     } });
   }
   return points;

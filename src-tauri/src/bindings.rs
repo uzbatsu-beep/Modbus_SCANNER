@@ -10,6 +10,7 @@ use std::path::Path;
 
 use ts_rs::TS;
 
+use crate::communication::contract::{ConnectionConfig, NetworkEndpoint};
 use crate::commands::modbus_cmd::{ManualResponse, ManualTiming, RawFrameRequest, ReadRequest, WriteRequest};
 use crate::commands::profiles::ProfileFormat;
 use crate::commands::scanner::ExportFormat;
@@ -50,7 +51,12 @@ pub fn export_bindings(manifest_dir: &Path) {
         };
     }
 
+    // Remove obsolete generated duplicate target during typed IPC cutover.
+    let obsolete = out.join("ManualTarget.ts");
+    if obsolete.exists() { fs::remove_file(obsolete).expect("remove obsolete ManualTarget binding"); }
     export!(
+        ConnectionConfig,
+        NetworkEndpoint,
         AddressSpace,
         DataQuality,
         RegisterKey,

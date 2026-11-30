@@ -16,7 +16,7 @@ Modular Engineering Workbench; project object hierarchy; Design System; Compact/
 | [traffic.ts](../src/stores/traffic.ts) | global array and listener flag | snapshot/event race and subscription cleanup risk |
 | [ManualView.vue](../src/views/ManualView.vue) | form and reply local to page; 8N1 fixed in builder | retain independent draft and use typed transport settings |
 | [MonitorPanel.vue](../src/components/results/MonitorPanel.vue) | controls, values, trends, metrics, logger | split by responsibility rather than line count |
-| [DeviceTarget.ts](../src/types/generated/DeviceTarget.ts) and [ManualTarget.ts](../src/types/generated/ManualTarget.ts) | legacy target kind and serial settings | network framing/TLS not fully represented |
+| [DeviceTarget.ts](../src/types/generated/DeviceTarget.ts) and former ManualTarget.ts (baseline only; removed in D.D.A.2b) | legacy target kind and serial settings | network framing/TLS not fully represented at baseline |
 | [main.css](../src/styles/main.css) | shared CSS and theme variables | extract tokens and semantic components incrementally |
 
 These are code inspection findings, not claims of observed runtime failures or measured slowdowns.
