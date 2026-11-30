@@ -56,3 +56,6 @@ SingleDevice and RegisterScan TCP/UDP acquire a lazy shared persistent lease aft
 
 ## C.3.4 — Windows regression follow-up (2026-11-29)
 On b4ca2cc both Windows workflows compiled and ran 173 tests: 170 passed, 3 lifecycle regressions failed. The old fixed-scan tests assumed per-request TCP close and immediate worker removal; the operation-local temporary worker test exposed unintended borrowing when a caller supplied default Persistent policy. Temporary workers now enforce OnDemand and shared acquire requires Persistent. Fixed-scan Stop tests assert no bytes on the existing socket, no new connection, quiescent worker and empty registry after explicit shutdown. Transient IP range separately retains per-request closure and zero remaining workers. Added cross-tool lease test using Scanner and structured Manual service on one real loopback socket and checking the Manual lease after Scanner stops. All checks must rerun on the new HEAD; physical tests remain NOT RUN.
+
+## D.D.A continuation (2026-11-30)
+Maintainer approved [ADR-015](adr/015-unified-ipc-connection-foundation.md) CFD-01–14 to address outstanding C.3.1 typed IPC/target propagation and RAW framing, without replacing C.3 runtime. [CF-01–18](UI_CONNECTION_FOUNDATION.md) track D.D.A; CT-01–16 and native end-to-end evidence remain independent. No closure claimed on approval.
