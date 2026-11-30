@@ -18,7 +18,10 @@ use crate::communication::service::CommunicationService;
 use crate::transport::connection::{ConnectionLease, ExclusiveSerialSession, ConnectionManager, ConnectionDefinition, ConnectionMode, TransactionRequest, Priority, OperationScope, ResponseValidator};
 use tokio::sync::{mpsc, watch, Mutex};
 
-use crate::modbus::common::{ModbusError, SerialMode, TransportKind, UnitId};
+use crate::modbus::common::{ModbusError, SerialMode, TransportKind};
+#[cfg(test)]
+use crate::modbus::common::UnitId;
+use crate::communication::contract::WireFormat;
 use crate::modbus::frame::{
     parse_device_identification, parse_tcp_response, read_device_identification,
     validate_response_function, Pdu,
@@ -125,6 +128,7 @@ fn scanner_network_definition(engine:&EngineParams,target:&DeviceTarget)->Result
 async fn network_transact(engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],adu:&[u8],tx:u16,hint:usize)->(Result<Vec<u8>,TransportError>,bool) {
     let Some(runtime)=engine.network.as_ref() else{return (Err(TransportError::Other("missing scan network runtime".into())),false);};
     let mut definition=match scanner_network_definition(engine,target){Ok(d)=>d,Err(e)=>return (Err(e),false)};
+    if let Err(error)=WireFormat::from_definition(&definition).validate_unit(target.unit_id){return (Err(error),false);}
     definition.id=format!("scan:{:032x}",rand::random::<u128>());
     definition.policy.mode=ConnectionMode::OnDemand;
     let key=match definition.resource_key(){Ok(k)=>k,Err(e)=>return (Err(e),false)};
@@ -530,6 +534,7 @@ impl ManagedSerial{
 async fn serial_transact(serial:&mut Option<ManagedSerial>,engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],adu:&[u8],tx:u16,hint:usize)->Result<Vec<u8>,TransportError>{
     let serial=serial.as_mut().ok_or_else(||TransportError::Other("missing managed serial session".into()))?;
     let definition=device_serial_definition(target)?.ok_or_else(||TransportError::Other("serial target required".into()))?;
+    WireFormat::from_definition(&definition).validate_unit(target.unit_id)?;
     // Hold the scanner quiet gate through transaction completion. This is
     // conservative even when queue wait or recovery delays the actual TX.
     let mut quiet=if let Some(gate)=&engine.quiet_gate{
@@ -962,14 +967,9 @@ pub(crate) fn next_transaction_id() -> u16 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
+#[cfg(test)]
 fn mbap_frame(unit_id: u8, pdu: &[u8], transaction_id: u16) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(7 + pdu.len());
-    frame.extend_from_slice(&transaction_id.to_be_bytes());
-    frame.extend_from_slice(&0u16.to_be_bytes()); // protocol id
-    frame.extend_from_slice(&((1 + pdu.len()) as u16).to_be_bytes());
-    frame.push(unit_id);
-    frame.extend_from_slice(pdu);
-    frame
+    WireFormat::Mbap.encode(unit_id,pdu,transaction_id)
 }
 
 /// Verify an MBAP response: transaction id, protocol id, length, unit id.
@@ -979,24 +979,7 @@ fn verify_mbap(adu: &[u8], expected_unit: u8, expected_tx: u16) -> Result<Pdu, T
 
 /// Build the wire ADU, honouring the selected TCP/UDP framing.
 pub(crate) fn build_adu(kind: TransportKind, unit_id: u8, pdu: &[u8], engine: EngineParams, tx: u16) -> Vec<u8> {
-    match kind {
-        TransportKind::Rtu => crate::modbus::rtu::encode(UnitId(unit_id), pdu),
-        TransportKind::Ascii => crate::modbus::ascii::encode(UnitId(unit_id), pdu),
-        TransportKind::Tcp => {
-            if engine.tcp_framing == TcpFraming::Rtu {
-                crate::modbus::rtu::encode(UnitId(unit_id), pdu)
-            } else {
-                mbap_frame(unit_id, pdu, tx)
-            }
-        }
-        TransportKind::Udp => {
-            if engine.udp_mbap {
-                mbap_frame(unit_id, pdu, tx)
-            } else {
-                crate::modbus::rtu::encode(UnitId(unit_id), pdu)
-            }
-        }
-    }
+    WireFormat::from_scan(kind,engine.tcp_framing,engine.udp_mbap).encode(unit_id,pdu,tx)
 }
 
 /// Decode a raw RTU ADU and verify the unit id.

@@ -56,3 +56,6 @@ Maintainer authorized D.C after D.B acceptance (PR #33 discussion, evidence PR #
 
 ## .02.D.D — approved 2026-11-30
 D.C accepted 38/38 manual subchecks (PR #36). [ADR-015](adr/015-unified-ipc-connection-foundation.md) records CFD-01–14. D.D.A.1–4: typed contract, backend propagation, identity/persistence, regressions in one PR, followed by D.D.B Scanner integration, D.D.C Manual integration and D.D.D integration acceptance. See [CF criteria](UI_CONNECTION_FOUNDATION.md). D.D.A is not a replacement for C.3/C.4/B.3/B.4 or an official release. Primary manual acceptance moves to working tools.
+
+### D.D.A checkpoint transition (2026-11-30)
+PR #37 initial checkpoint merged with successful Windows-first gates. D.D.A continues on a follow-up PR: .2a shared wire encoding and Unit ID policy; .2b typed IPC propagation; .3 identity/persistence; .4 final regression. See [development evidence](UI_CONNECTION_FOUNDATION.md). No overall acceptance or merge authorization implied.

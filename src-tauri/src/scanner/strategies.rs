@@ -847,6 +847,10 @@ fn register_work(target: &DeviceTarget, r: &RegisterRange) -> Option<WorkItem> {
     })
 }
 
+fn scan_wire(kind: crate::modbus::common::TransportKind, params: &ScanParams) -> crate::communication::contract::WireFormat {
+    crate::communication::contract::WireFormat::from_scan(kind,params.tcp_framing,params.udp_mbap)
+}
+
 /// Build a strategy from the IPC scan target.
 pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn ScanStrategy + Send>, String> {
     // Central policy guard is reached by GUI, CLI and REST before any socket.
@@ -884,6 +888,7 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
         }
         ScanTarget::RegisterScan { scan } => {
             policy.check_device(&scan.target)?;
+            scan_wire(scan.target.kind,&params).validate_unit(scan.target.unit_id).map_err(|e|e.to_string())?;
             if scan.start > scan.end {
                 return Err("register scan start must not exceed end".into());
             }
@@ -910,16 +915,19 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             }
             .ok_or_else(|| "invalid IP range (max 65536 addresses)".to_string())?;
             let ips = policy.filter_range(ips)?;
-            // IP scan: probe unit id 1 (and 255) by default — most TCP devices
-            let unit_ids = if params.probe_functions.is_empty() {
-                vec![1]
-            } else {
-                vec![1, 255]
+            // Unit 255 is legal only for MBAP framing (including TLS).
+            let transport = match kind {
+                super::types::IpTransportKind::Tcp => crate::modbus::common::TransportKind::Tcp,
+                super::types::IpTransportKind::Udp => crate::modbus::common::TransportKind::Udp,
             };
+            let unit_ids = if scan_wire(transport,&params)==crate::communication::contract::WireFormat::Mbap {
+                vec![1,255]
+            } else { vec![1] };
             Ok(Box::new(IpRangeStrategy::new(kind, port, unit_ids, ips, params)))
         }
         ScanTarget::SingleDevice { target, register_plan } => {
             policy.check_device(&target)?;
+            scan_wire(target.kind,&params).validate_unit(target.unit_id).map_err(|e|e.to_string())?;
             if matches!(target.kind, crate::modbus::common::TransportKind::Rtu |
                 crate::modbus::common::TransportKind::Ascii) && target.serial.is_none() {
                 return Err("serial params required for RTU/ASCII".into());
@@ -1084,5 +1092,33 @@ mod reliability_tests {
             ScanTarget::UnitIdRange { from: 0, to: 1, port, mode: SerialMode::Rtu },
             ScanParams::default(),
         ).is_err());
+    }
+}
+
+#[cfg(test)]
+mod wire_policy_tests {
+    use super::*;
+    use crate::scanner::types::IpTransportKind;
+    use crate::modbus::common::TransportKind;
+    use crate::transport::tcp::TcpFraming;
+    #[test]
+    fn network_discovery_and_fixed_target_follow_wire_unit_policy() {
+        for (kind,tcp,udp_mbap,mbap) in [
+            (IpTransportKind::Tcp,TcpFraming::Mbap,false,true),
+            (IpTransportKind::Tcp,TcpFraming::Rtu,false,false),
+            (IpTransportKind::Udp,TcpFraming::Mbap,true,true),
+            (IpTransportKind::Udp,TcpFraming::Mbap,false,false),
+        ] {
+            let transport=match kind{IpTransportKind::Tcp=>TransportKind::Tcp,IpTransportKind::Udp=>TransportKind::Udp};
+            let params=ScanParams{tcp_framing:tcp,udp_mbap,ip_allowlist:vec!["127.0.0.1/32".into()],probe_functions:vec![3],..ScanParams::default()};
+            let mut strategy=build_strategy(ScanTarget::IpRange{from:"127.0.0.1".into(),to:None,port:502,kind},params.clone()).unwrap();
+            let mut units=Vec::new();
+            while let Some(item)=strategy.next_item(){if let WorkItem::Probe{target,..}=item{units.push(target.unit_id);}}
+            assert_eq!(units,if mbap{vec![1,255]}else{vec![1]});
+            for unit_id in [0,247,248,255]{
+                let target=DeviceTarget{kind:transport,endpoint:"127.0.0.1".into(),port:Some(502),unit_id,serial:None,serial_mode:None};
+                assert_eq!(build_strategy(ScanTarget::SingleDevice{target,register_plan:vec![]},params.clone()).is_ok(),unit_id!=0&&(mbap||unit_id<=247));
+            }
+        }
     }
 }
