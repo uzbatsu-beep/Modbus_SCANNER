@@ -8,6 +8,7 @@ import {useWorkbenchStore} from "@/stores/workbench";
 import { t } from "@/i18n";
 import { useScannerStore } from "@/stores/scanner";
 import { scanPresentation } from "@/types/uiFoundation";
+import { targetMode, targetEndpoint } from "@/types/deviceTarget";
 
 const scanner = useScannerStore();
 const monitor=useMonitorStore(),devices=useDevicesStore(),wb=useWorkbenchStore();
@@ -59,7 +60,7 @@ const pct = computed(() =>
 
     <span class="status-item">{{ t("monitorTitle") }}: {{ monitor.running?t("wbRunning"):t("statusIdle") }} · {{ monitor.count }}</span>
     <span v-if="monitor.metrics && monitor.running" class="status-item">RTT {{ ms(monitor.metrics.session.rtt_avg_us) }} · {{ t("cyclePeriod") }} {{ ms(monitor.metrics.cycle_period_us) }} · {{ t("errors") }} {{ monitor.metrics.session.timeouts + monitor.metrics.session.exceptions + monitor.metrics.session.invalid_responses + monitor.metrics.session.transport_errors + monitor.metrics.session.decode_errors }}</span>
-    <span v-if="devices.selected" class="status-item">{{ devices.selected.target.kind.toUpperCase() }} · {{ devices.selected.target.endpoint }} / {{ devices.selected.target.unit_id }}</span>
+    <span v-if="devices.selected" class="status-item">{{ targetMode(devices.selected.target).toUpperCase() }} · {{ targetEndpoint(devices.selected.target) }} / {{ devices.selected.target.unit_id }}</span>
     <span v-if="wb.storageError" role="alert" class="status-item">{{ t("wbLayoutSaveError") }}</span>
     <span v-if="monitor.error" :title="monitor.error" class="status-item">{{ t("errors") }}: {{ monitor.error }}</span>
     <span class="wb-spacer"/><span class="status-item dim">Modbus Scanner {{ version ? "v"+version : "—" }}</span>
