@@ -218,7 +218,7 @@ pub async fn save_project(
     // Keep the existing history when overwriting a project file.
     let existing: Option<Project> = if file.exists() {
         let data = tokio::fs::read(&file).await.map_err(|e| e.to_string())?;
-        Some(parse_project_v2(&data)?)
+        Some(parse_project_v3(&data)?)
     } else {
         None
     };
@@ -240,7 +240,7 @@ pub async fn save_project(
 
     let project = Project {
         name,
-        version: 2,
+        version: 3,
         created_ms,
         updated_ms: now,
         results,
@@ -253,13 +253,16 @@ pub async fn save_project(
     Ok(path)
 }
 
-fn parse_project_v2(data: &[u8]) -> Result<Project, String> {
+fn parse_project_v3(data: &[u8]) -> Result<Project, String> {
     let value: serde_json::Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
-    if value.get("version").and_then(|v| v.as_u64()) != Some(2) {
-        return Err("unsupported project schema; create a new schema v2 project (old file unchanged)".into());
+    if value.get("version").and_then(|v| v.as_u64()) != Some(3) {
+        return Err("unsupported project schema; create a new schema v3 project (old file unchanged)".into());
     }
     let project: Project = serde_json::from_value(value).map_err(|e| e.to_string())?;
     crate::scanner::types::validate_tags(&project.tags)?;
+    for results in std::iter::once(&project.results).chain(project.history.iter().map(|s| &s.results)) {
+        for record in &results.records { record.target.definition("Project validation").map_err(|e|e.to_string())?; }
+    }
     Ok(project)
 }
 
@@ -273,7 +276,7 @@ pub async fn load_project(
     let data = tokio::fs::read(PathBuf::from(&path))
         .await
         .map_err(|e| e.to_string())?;
-    let project = parse_project_v2(&data)?;
+    let project = parse_project_v3(&data)?;
 
     let mut config = state.config.lock().clone();
     config.tags = project.tags.clone();
@@ -360,9 +363,9 @@ fn device_to_csv(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
             "{};{};{};{};{};{};{};{};{};{:#04x};;{};{};{};{}",
             "probe",
             csv_cell(&rec.key),
-            format!("{:?}", rec.target.kind).to_lowercase(),
-            csv_cell(&rec.target.endpoint),
-            rec.target.port.map(|p| p.to_string()).unwrap_or_default(),
+            format!("{:?}", rec.target.kind()).to_lowercase(),
+            csv_cell(rec.target.endpoint()),
+            rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
             rec.target.unit_id,
             csv_cell(&vendor),
             csv_cell(&product),
@@ -384,9 +387,9 @@ fn device_to_csv(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
             "{};{};{};{};{};{};{};{};{};{:#04x};{};ok;{};{};{}",
             "register",
             csv_cell(&rec.key),
-            format!("{:?}", rec.target.kind).to_lowercase(),
-            csv_cell(&rec.target.endpoint),
-            rec.target.port.map(|p| p.to_string()).unwrap_or_default(),
+            format!("{:?}", rec.target.kind()).to_lowercase(),
+            csv_cell(rec.target.endpoint()),
+            rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
             rec.target.unit_id,
             csv_cell(&vendor),
             csv_cell(&product),
@@ -411,9 +414,9 @@ fn device_to_xml(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
     w.push_str(&format!(
         "key=\"{}\" transport=\"{}\" endpoint=\"{}\" port=\"{}\" unit_id=\"{}\" vendor=\"{}\" product=\"{}\" revision=\"{}\">\n",
         escape(&rec.key),
-        escape(&format!("{:?}", rec.target.kind).to_lowercase()),
-        escape(&rec.target.endpoint),
-        rec.target.port.map(|p| p.to_string()).unwrap_or_default(),
+        escape(&format!("{:?}", rec.target.kind()).to_lowercase()),
+        escape(rec.target.endpoint()),
+        rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
         rec.target.unit_id,
         escape(&vendor),
         escape(&product),
@@ -464,9 +467,9 @@ fn results_to_csv(results: &ScanResults) -> Result<Vec<u8>, String> {
                 w,
                 "{};{};{};{};{};{};{};{:#04x};{};",
                 rec.key,
-                format!("{:?}", rec.target.kind).to_lowercase(),
-                rec.target.endpoint,
-                rec.target.port.map(|p| p.to_string()).unwrap_or_default(),
+                format!("{:?}", rec.target.kind()).to_lowercase(),
+                rec.target.endpoint(),
+                rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
                 rec.target.unit_id,
                 rec.first_seen_ms,
                 rec.last_seen_ms,
@@ -488,8 +491,8 @@ fn results_to_xml(results: &ScanResults) -> Result<Vec<u8>, String> {
         w.push_str(&format!(
             "  <device key=\"{}\" transport=\"{}\" endpoint=\"{}\" unit_id=\"{}\" first_seen=\"{}\" last_seen=\"{}\">\n",
             escape(&rec.key),
-            escape(&format!("{:?}", rec.target.kind).to_lowercase()),
-            escape(&rec.target.endpoint),
+            escape(&format!("{:?}", rec.target.kind()).to_lowercase()),
+            escape(rec.target.endpoint()),
             rec.target.unit_id,
             rec.first_seen_ms,
             rec.last_seen_ms
@@ -509,15 +512,15 @@ mod project_schema_tests {
     use super::*;
     #[test]
     fn rejects_legacy_and_future_project_schemas() {
-        assert!(parse_project_v2(br#"{"version":1}"#).unwrap_err().contains("unsupported project schema"));
-        assert!(parse_project_v2(br#"{"version":3}"#).is_err());
-        assert!(parse_project_v2(br#"{"version":2}"#).is_err());
+        assert!(parse_project_v3(br#"{"version":1}"#).unwrap_err().contains("unsupported project schema"));
+        assert!(parse_project_v3(br#"{"version":3}"#).is_err());
+        assert!(parse_project_v3(br#"{"version":2}"#).is_err());
     }
     #[test]
-    fn accepts_empty_v2_project() {
-        let p = Project { name: "test".into(), version: 2, created_ms: 1, updated_ms: 1,
+    fn accepts_empty_v3_project() {
+        let p = Project { name: "test".into(), version: 3, created_ms: 1, updated_ms: 1,
             results: ScanResults::default(), tags: Vec::new(), history: Vec::new() };
         let bytes = serde_json::to_vec(&p).unwrap();
-        assert_eq!(parse_project_v2(&bytes).unwrap().version, 2);
+        assert_eq!(parse_project_v3(&bytes).unwrap().version, 3);
     }
 }

@@ -53,8 +53,8 @@ impl IpPolicy {
         Ok(true)
     }
     pub fn check_device(&self, target: &DeviceTarget) -> Result<(), String> {
-        if !matches!(target.kind, TransportKind::Tcp | TransportKind::Udp) { return Ok(()); }
-        let ip: IpAddr = target.endpoint.parse().map_err(|_| {
+        if !matches!(target.kind(), TransportKind::Tcp | TransportKind::Udp) { return Ok(()); }
+        let ip: IpAddr = target.endpoint().parse().map_err(|_| {
             "OT policy: IP scans require a literal IP, not a DNS hostname".to_string()
         })?;
         if !self.check_ip(ip)? { return Err(format!("OT policy: {ip} is explicitly excluded")); }
@@ -109,11 +109,8 @@ mod tests {
     #[test]
     fn rejects_hostnames_before_network_io() {
         let p = IpPolicy::new(&params(&["127.0.0.1/32"], &[])).unwrap();
-        let target = DeviceTarget {
-            kind: TransportKind::Tcp, endpoint: "localhost".into(),
-            port: Some(502), unit_id: 1, serial: None, serial_mode: None,
-        };
+        let target = DeviceTarget::tcp_mbap("localhost".into(),Some(502),1);
         assert!(p.check_device(&target).is_err());
-        assert!(p.check_device(&DeviceTarget { endpoint: "127.0.0.1".into(), ..target }).is_ok());
+        assert!(p.check_device(&DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1)).is_ok());
     }
 }

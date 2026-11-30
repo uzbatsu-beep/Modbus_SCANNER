@@ -139,14 +139,7 @@ async fn test_slave(replies: Vec<Reply>) -> TestSlave {
 
 fn single_tcp(port: u16, register_plan: Vec<RegisterRange>) -> ScanTarget {
     ScanTarget::SingleDevice {
-        target: DeviceTarget {
-            kind: TransportKind::Tcp,
-            endpoint: "127.0.0.1".into(),
-            port: Some(port),
-            unit_id: 1,
-            serial: None,
-            serial_mode: None,
-        },
+        target: DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1),
         register_plan,
     }
 }
@@ -301,14 +294,7 @@ async fn corrupt_initial_register_scan_does_not_split_into_more_requests() {
     let fixture = test_slave(vec![Reply::InvalidByteCount]).await;
     let target = ScanTarget::RegisterScan {
         scan: RegisterScanParams {
-            target: DeviceTarget {
-                kind: TransportKind::Tcp,
-                endpoint: "127.0.0.1".into(),
-                port: Some(fixture.port),
-                unit_id: 1,
-                serial: None,
-                serial_mode: None,
-            },
+            target: DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(fixture.port),1),
             function: 0x03,
             start: 0,
             end: 99,
@@ -494,7 +480,7 @@ async fn typed_monitor_observes_errors_and_recovers_on_loopback() {
     }), None, None);
     let watch = MonitorWatch {
         key:"tag:frequency".into(),
-        target:DeviceTarget {kind:TransportKind::Tcp,endpoint:"127.0.0.1".into(),port:Some(port),unit_id:1,serial:None,serial_mode:None},
+        target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1),
         function:3,address:0,quantity:1,name:Some("frequency".into()),unit:Some("Hz".into()),tag_id:Some("frequency".into()),
         spec:Some(DecodeSpec {data_type:DataType::Int16,divider:100.0,..Default::default()}),
     };

@@ -110,7 +110,7 @@ fn log_fields(record: &LogObservation) -> Vec<String> {
     let quality = serde_json::to_value(s.quality).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
     vec!["2".into(), record.session_id.clone(), s.sequence.to_string(), s.timestamp_ms.to_string(), s.elapsed_us.to_string(),
         w.key.clone(), w.tag_id.clone().unwrap_or_default(), w.name.clone().unwrap_or_default(),
-        format!("{:?}", w.target.kind), format!("{}{}", w.target.endpoint, w.target.port.map(|p| format!(":{p}")).unwrap_or_default()),
+        format!("{:?}", w.target.kind()), format!("{}{}", w.target.endpoint(), w.target.port().map(|p| format!(":{p}")).unwrap_or_default()),
         w.target.unit_id.to_string(), w.function.to_string(), w.address.to_string(), raw, value,
         w.unit.clone().unwrap_or_default(), quality, s.exception_code.map(|v| format!("0x{v:02X}")).unwrap_or_default(),
         s.detail.clone().unwrap_or_default(),
@@ -333,7 +333,7 @@ mod logger_v2_tests {
     use crate::modbus::common::TransportKind;
     fn record(quality: DataQuality, sequence: u64) -> LogObservation {
         LogObservation { session_id: "session".into(), watch: MonitorWatch {
-            key:"tag:a".into(), target:DeviceTarget { kind:TransportKind::Tcp, endpoint:"localhost".into(), port:Some(502), unit_id:1, serial:None, serial_mode:None },
+            key:"tag:a".into(), target:DeviceTarget::tcp_mbap("localhost".into(),Some(502),1),
             function:3,address:8193,quantity:1,name:Some("a;\"b".into()),unit:Some("Hz".into()),tag_id:Some("a".into()),spec:None,
         }, sample: MonitorSample { sequence,timestamp_ms:100,elapsed_us:100,timing:Default::default(),raw:(quality==DataQuality::Good).then(||vec![0xec78]),
             value:(quality==DataQuality::Good).then_some(DecodedValue::Float{value:-50.0}),quality,exception_code:None,detail:None } }

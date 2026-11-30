@@ -13,14 +13,7 @@ use crate::modbus::common::TransportKind;
 
 fn target(port: u16, register_plan: Vec<RegisterRange>) -> ScanTarget {
     ScanTarget::SingleDevice {
-        target: DeviceTarget {
-            kind: TransportKind::Tcp,
-            endpoint: "127.0.0.1".into(),
-            port: Some(port),
-            unit_id: 1,
-            serial: None,
-            serial_mode: None,
-        },
+        target: DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1),
         register_plan,
     }
 }
@@ -225,7 +218,7 @@ async fn scanner_and_monitor_respect_same_serial_registry_before_io(){
     assert!(scanner.start(EventSink::null(),target,ScanParams::default()).await.unwrap_err().contains("already owned"));
     let target=ScanTarget::SerialAuto{sweep:SerialSweepParams::defaults(port.into(),SerialMode::Rtu,1,1)};
     assert!(scanner.start(EventSink::null(),target,ScanParams::default()).await.unwrap_err().contains("already owned"));
-    let watch=MonitorWatch{key:"test".into(),target:DeviceTarget{kind:TransportKind::Rtu,endpoint:port.into(),port:None,unit_id:1,serial:Some(settings),serial_mode:Some(SerialMode::Rtu)},function:3,address:0,quantity:1,name:None,unit:None,tag_id:None,spec:None};
+    let watch=MonitorWatch{key:"test".into(),target:DeviceTarget::serial_target(settings,SerialMode::Rtu,1),function:3,address:0,quantity:1,name:None,unit:None,tag_id:None,spec:None};
     assert!(monitor.start(EventSink::null(),vec![watch],250,Some(100)).await.unwrap_err().contains("already owned"));
     assert!(monitor.snapshot().is_empty());
     assert_eq!(scanner.status(),ScanStatus::Idle);
@@ -406,7 +399,7 @@ mod managed_serial {
         let mut p=params(vec![3]);p.request_gap_ms=0;p.timeout_ms=50;
         scanner.start(EventSink::null(),ScanTarget::SerialAuto{sweep},p).await.unwrap();
         let r=scanner.wait_finished(Duration::from_secs(5)).await.unwrap();
-        assert!(r.records.iter().any(|row|row.target.serial.as_ref().is_some_and(|s|s.baud_rate==9600)));
+        assert!(r.records.iter().any(|row|row.target.serial().is_some_and(|s|s.baud_rate==9600)));
         assert!(m.snapshot().is_empty());
         assert!(f.opens.load(Ordering::SeqCst)>=2);
         let sent=f.sent.lock().unwrap();assert_eq!(sent[0].0,19200);assert!(sent.iter().any(|(baud,_)|*baud==9600));drop(sent);
