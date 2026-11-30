@@ -149,7 +149,7 @@ The test sends FC03 (unit 1, address 0, quantity 1) and waits 800 ms.
 // adaptive register/coil map on one device (P2-03)
 { type: "register_scan",
   scan: {
-    target: ManualTarget,
+    target: DeviceTarget,
     function: 1|2|3|4,
     start: number, end: number,       // inclusive addresses
     mode: "quick" | "balanced" | "deep",
@@ -181,7 +181,7 @@ The test sends FC03 (unit 1, address 0, quantity 1) and waits 800 ms.
 **`read_registers`** — `{ req: ReadRequest }`
 
 ```ts
-{ target: ManualTarget, function: 1|2|3|4,
+{ target: DeviceTarget, function: 1|2|3|4,
   start_address: number, quantity: number,
   timing?: { timeout_ms: number, retries?: number } }
 ```
@@ -214,8 +214,8 @@ tags; `DecodeSpec` = `{ data_type, byte_order, multiplier?, divider?, offset? }`
 **`send_raw_frame`** — `{ req: RawFrameRequest }`
 
 ```ts
-{ target: ManualTarget, adu_hex: string,
-  is_full_adu: boolean, timing?: ManualTiming }
+{ target: DeviceTarget, adu_hex: string,
+  is_full_adu: boolean, confirm_unsafe: true, timing?: ManualTiming }
 ```
 
 `is_full_adu = false`: `adu_hex` is a PDU and the ADU is built automatically
@@ -228,9 +228,18 @@ All three return `ManualResponse`:
   values: number[]; response_hex?: string; rtt_us?: number }
 ```
 
-`ManualTarget`:
-`{ kind, endpoint, port?, unit_id, serial?, serial_mode? }` — for RTU/ASCII,
-`endpoint` is the port name and `serial` must carry the port parameters.
+Unified `DeviceTarget` (D.D.A.2b): `{ connection: ConnectionConfig, unit_id: number }`.
+The connection's `mode` discriminator is one of `serial_rtu`, `serial_ascii`,
+`tcp_mbap`, `tcp_rtu`, `tcp_tls`, `udp_mbap`, `udp_rtu`. Serial variants
+carry `serial: SerialPortParams`; TCP variants carry `endpoint` and
+`connect_timeout_ms`; TLS additionally carries `tls`. UDP variants carry
+`endpoint` only. The network endpoint is `{ host: string, port: number | null }`.
+A null port uses 502 (802 for TLS). The Rust enum and generated TypeScript
+bindings are authoritative. Response timeout remains an operation setting.
+IP range discovery currently resolves its transport from the scan settings
+once; discovered and fixed targets carry the exact variant thereafter.
+Project JSON uses schema v3; older projects are rejected before modification.
+Device key and persisted per-mode defaults are completed in D.D.A.3.
 
 ### Configuration
 

@@ -25,3 +25,9 @@ Good, stale, timeout, Modbus exception (with code), invalid response, transport 
 Round-trip new v2 fixtures; reject unsupported versions; distinguish same address in FC03/FC04 and two devices; ensure profile application, monitor, chart, log and export retain same tag identity and value. Generated IPC types checked in CI. See [DATA_TYPES](DATA_TYPES.md), [PROFILE_SCHEMA](PROFILE_SCHEMA.md).
 
 PR #14 implements the first measurement engine: frozen watch, session-scoped observation sequence, raw/typed quality, bounded history, deltas and Logger v2. See [MEASUREMENT_ENGINE](MEASUREMENT_ENGINE.md).
+
+## D.D.A.2b — project v3 boundary
+
+PR #39 introduces one `DeviceTarget` with tagged `ConnectionConfig` and Unit ID. The project format is now v3; v1/v2 are rejected without file modification. Device and historical record targets retain the exact transport variant. Identity and per-mode configuration persistence remain D.D.A.3, so full v3 acceptance is pending. `config-v2.json` is unchanged.
+
+RU: формат проекта v3 хранит точную конфигурацию транспорта в едином DeviceTarget; старые проекты отклоняются без перезаписи. Новый ключ устройства и сохранение независимых настроек режимов — D.D.A.3.

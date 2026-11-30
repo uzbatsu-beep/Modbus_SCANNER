@@ -160,7 +160,8 @@ pub struct NetworkEndpoint {
 /// Seven legal transport variants. Unit ID and operation timing are not here.
 /// The existing NetworkProtocol/SerialMode constructors own runtime mapping.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum ConnectionConfig {
     SerialRtu { serial: SerialPortParams },
     SerialAscii { serial: SerialPortParams },
