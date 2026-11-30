@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 
 import { api } from "@/api/mod";
 import { t } from "@/i18n";
@@ -34,6 +34,21 @@ const form = reactive({
   unit_to: 247,
 });
 
+watch(()=>form.mode,m=>{
+  const saved=settings.modeSetting("scanner",m==="ascii"?"serial_ascii":"serial_rtu");
+  const c=saved?.target.connection;
+  if(c&&"serial" in c){
+    Object.assign(form,c.serial);
+    form.unit_from=saved!.target.unit_id;
+    form.unit_to=Math.max(form.unit_from,247);
+  }else if(m==="ascii"){
+    form.data_bits="seven";form.parity="even";form.baud_rate=9600;form.stop_bits="one";form.unit_from=1;form.unit_to=247;
+  }else {
+    form.port_name=settings.config.last_serial?.port_name??form.port_name;
+    form.baud_rate=settings.config.last_serial?.baud_rate??9600;
+    form.data_bits="eight";form.parity=settings.config.last_serial?.parity??"none";form.stop_bits=settings.config.last_serial?.stop_bits??"one";form.unit_from=1;form.unit_to=247;
+  }
+},{immediate:true});
 const testing = ref(false);
 const testResult = ref<string | null>(null);
 const diagnostic = reactive({ unit_id: 1, function: 3, address: 0, quantity: 1, timeout_ms: 800 });

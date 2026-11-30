@@ -379,3 +379,7 @@ Project version 2 only. Old project files are explicitly rejected; config is sto
 ## Communication metrics (PR #15)
 
 MonitorSample adds timing (TransactionTiming), MonitorUpdate adds metrics (CommunicationSnapshot). Diagnostic heartbeat every 200 ms even without new observations. Definitions and log schema: [COMMUNICATION_METRICS](COMMUNICATION_METRICS.md).
+
+### D.D.A.3 — device identity and persisted connection settings
+
+DeviceRecord keys are opaque versioned `dev3:<mode>:<access fingerprint>:<unit>` strings. Do not construct them in a client. Unit IDs share the access prefix; timing changes do not create new device identities. Config adds `scanner_modes` and `manual_modes`, arrays of `ModeSettings` (`target`, `response_timeout_ms`, `read_retries`, `request_gap_ms`), one entry per mode per tool. `save_config`/`load_config` validate mode uniqueness and target/timing bounds. Settings do not initiate exchange; write/RAW still ignore stored read retries. v3 project validation rejects mismatched device keys and duplicate records before changing state or file. Old tags may remain unresolved rather than being silently rebound.

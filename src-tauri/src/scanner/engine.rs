@@ -1395,6 +1395,7 @@ async fn execute_register_read(
                 }
             };
             let rec = &mut r.records[idx];
+            rec.target = target.clone();
             for (i, raw) in values.iter().enumerate() {
                 rec.registers.insert(
                     format!("{function:02x}:{:04x}", start + i as u16),
