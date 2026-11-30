@@ -10,7 +10,10 @@ const devices=useDevicesStore(), settings=useSettingsStore(), wb=useWorkbenchSto
 const selected=computed(()=>devices.selected);
 const tags=computed(()=>settings.config.tags.filter(t=>t.source.start.device_key===selected.value?.key));
 const staleKeys=computed(()=>new Set(monitor.metrics?.channels.filter(c=>c.stale).map(c=>c.key)??[]));
-const readings=computed(()=>monitor.values.filter(v=>selected.value && v.watch.target.unit_id===selected.value.target.unit_id && JSON.stringify(v.watch.target.connection)===JSON.stringify(selected.value.target.connection)));
+function rawWatchBelongs(key:string, deviceKey:string):boolean {
+  try { const value=JSON.parse(key.slice(4)); return Array.isArray(value)&&value[0]===deviceKey; } catch { return false; }
+}
+const readings=computed(()=>monitor.values.filter(v=>selected.value && (v.watch.tag_id !== null ? tags.value.some(tag=>tag.id===v.watch.tag_id) : v.watch.key.startsWith("raw:") && rawWatchBelongs(v.watch.key,selected.value.key))));
 </script>
 <template>
   <div class="wb-panel-head"><strong>{{ t("wbInspector") }}</strong><button :title="t('wbHideRight')" :aria-label="t('wbHideRight')" @click="wb.toggle('right')">−</button></div>

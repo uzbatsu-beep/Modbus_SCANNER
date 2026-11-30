@@ -279,6 +279,29 @@ impl crate::scanner::SampleSink for LoggerHandle {
     }
 }
 
+/// Last explicitly used, validated settings for one transport mode and tool.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct ModeSettings {
+    pub target: crate::scanner::types::DeviceTarget,
+    pub response_timeout_ms: u32,
+    pub read_retries: u8,
+    pub request_gap_ms: u32,
+}
+
+fn validate_modes(settings: &[ModeSettings]) -> Result<(), String> {
+    let mut modes = std::collections::HashSet::new();
+    for entry in settings {
+        entry.target.definition("Saved transport settings").map_err(|e|e.to_string())?;
+        if !(50..=10000).contains(&entry.response_timeout_ms) || entry.read_retries > 5 || entry.request_gap_ms > 1000 {
+            return Err("invalid saved transport timing".into());
+        }
+        if !modes.insert(entry.target.connection.mode_name()) {
+            return Err("duplicate saved transport mode".into());
+        }
+    }
+    Ok(())
+}
+
 /// Application configuration, persisted via `config` commands.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(default)]
@@ -288,6 +311,10 @@ pub struct Config {
     pub theme: String,
     /// Default scan params (last used).
     pub scan_params: ScanParams,
+    /// Independent last-used settings per mode for Scanner.
+    pub scanner_modes: Vec<ModeSettings>,
+    /// Independent last-used settings per mode for Manual.
+    pub manual_modes: Vec<ModeSettings>,
     /// Last used serial port settings.
     pub last_serial: Option<crate::transport::serial::SerialPortConfig>,
     /// Last used TCP target.
@@ -307,12 +334,22 @@ pub struct Config {
     pub profiles: Vec<DeviceProfile>,
 }
 
+impl Config {
+    pub fn validate(&self) -> Result<(), String> {
+        crate::scanner::types::validate_tags(&self.tags)?;
+        validate_modes(&self.scanner_modes)?;
+        validate_modes(&self.manual_modes)
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
             language: "ru".into(),
             theme: "dark".into(),
             scan_params: ScanParams::default(),
+            scanner_modes: Vec::new(),
+            manual_modes: Vec::new(),
             last_serial: None,
             last_tcp_host: None,
             last_tcp_port: Some(502),
@@ -371,5 +408,46 @@ mod logger_v2_tests {
         assert_eq!(text.matches("EC78").count(),1);
         assert_eq!(state.records_written,2);
         std::fs::remove_file(&state.current_file).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mode_persistence_tests {
+    use super::*;
+    use crate::scanner::types::DeviceTarget;
+    use crate::communication::contract::{ConnectionConfig,NetworkEndpoint};
+    use crate::transport::tls::TlsParams;
+    use crate::transport::serial::{DataBitsSerde,ParitySerde,StopBitsSerde};
+    use crate::scanner::types::SerialPortParams;
+    #[test]
+    fn seven_modes_and_separate_tools_round_trip_without_overwriting_preferences() {
+        let endpoint=NetworkEndpoint{host:"127.0.0.1".into(),port:None};
+        let serial=SerialPortParams{port_name:"COM3".into(),baud_rate:19200,data_bits:DataBitsSerde::Eight,parity:ParitySerde::Even,stop_bits:StopBitsSerde::Two};
+        let modes=[
+            ConnectionConfig::SerialRtu{serial:serial.clone()},
+            ConnectionConfig::SerialAscii{serial:SerialPortParams{data_bits:DataBitsSerde::Seven,..serial}},
+            ConnectionConfig::TcpMbap{endpoint:endpoint.clone(),connect_timeout_ms:2000},
+            ConnectionConfig::TcpRtu{endpoint:endpoint.clone(),connect_timeout_ms:3000},
+            ConnectionConfig::TcpTls{endpoint:endpoint.clone(),connect_timeout_ms:4000,tls:TlsParams::default()},
+            ConnectionConfig::UdpMbap{endpoint:endpoint.clone()},
+            ConnectionConfig::UdpRtu{endpoint},
+        ];
+        let scanner_modes=modes.into_iter().enumerate().map(|(i,connection)|ModeSettings{target:DeviceTarget{connection,unit_id:1},response_timeout_ms:500+i as u32*100,read_retries:2,request_gap_ms:20}).collect::<Vec<_>>();
+        let manual_modes=vec![ModeSettings{response_timeout_ms:1500,read_retries:0,request_gap_ms:0,..scanner_modes[2].clone()}];
+        let cfg=Config{language:"en".into(),theme:"light".into(),scanner_modes,manual_modes,..Default::default()};
+        cfg.validate().unwrap();
+        let json=serde_json::to_value(&cfg).unwrap();
+        let mut restored:Config=serde_json::from_value(json.clone()).unwrap();
+        restored.validate().unwrap();
+        assert_eq!(serde_json::to_value(&restored).unwrap(),json);
+        assert_eq!(restored.scanner_modes.len(),7);
+        assert_eq!(restored.manual_modes[0].response_timeout_ms,1500);
+        restored.scanner_modes.push(restored.scanner_modes[0].clone());
+        assert!(restored.validate().unwrap_err().contains("duplicate"));
+        let legacy:Config=serde_json::from_str(r#"{"language":"en","theme":"light"}"#).unwrap();
+        assert_eq!(legacy.language,"en");
+        assert_eq!(legacy.theme,"light");
+        assert!(legacy.scanner_modes.is_empty()&&legacy.manual_modes.is_empty());
+        legacy.validate().unwrap();
     }
 }

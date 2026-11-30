@@ -4,7 +4,8 @@
 
 import { defineStore } from "pinia";
 import { api } from "@/api/mod";
-import type { Config, Project } from "@/types/ipc";
+import type { Config, Project, ModeSettings, ConnectionConfig } from "@/types/ipc";
+import { rememberMode, findMode } from "@/types/modeSettings";
 
 const DEFAULT_CONFIG: Config = {
   language: "ru",
@@ -25,6 +26,8 @@ const DEFAULT_CONFIG: Config = {
     ip_exclusions: [],
     quiet_mode: false,
   },
+  scanner_modes: [],
+  manual_modes: [],
   last_serial: null,
   last_tcp_host: null,
   last_tcp_port: 502,
@@ -45,6 +48,13 @@ export const useSettingsStore = defineStore("settings", {
   }),
 
   actions: {
+    modeSetting(tool: "scanner"|"manual", mode: ConnectionConfig["mode"]) {
+      return findMode(tool === "scanner" ? this.config.scanner_modes : this.config.manual_modes, mode);
+    },
+    rememberMode(tool: "scanner"|"manual", entry: ModeSettings) {
+      if (tool === "scanner") this.config.scanner_modes=rememberMode(this.config.scanner_modes,entry);
+      else this.config.manual_modes=rememberMode(this.config.manual_modes,entry);
+    },
     async load() {
       try {
         this.config = await api.config.load();

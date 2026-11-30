@@ -19,10 +19,10 @@ test("layout fit retains center and never mutates saved widths or visibility",()
  assert.equal(state.right,520);assert.equal(state.rightVisible,true);
 });
 test("grouping distinguishes port and framing and preserves unit identity",()=>{
- const r=(key,unit,port=502,mode="tcp_mbap")=>({key,target:{connection:{mode,endpoint:{host:"localhost",port},connect_timeout_ms:2000},unit_id:unit}});
+ const r=(key,unit,port=502,mode="tcp_mbap")=>({key:`dev3:${mode}:${port}:${unit}`,target:{connection:{mode,endpoint:{host:"localhost",port},connect_timeout_ms:key==="a"?4000:2000},unit_id:unit}});
  const gs=groupDevices([r("b",2),r("a",1),r("c",1,503),r("d",1,502,"tcp_rtu")]);
  assert.equal(gs.length,3);
- assert.deepEqual(gs.find(g=>g.records.length===2).records.map(r=>r.key),["a","b"]);
+ assert.deepEqual(gs.find(g=>g.records.length===2).records.map(r=>r.target.unit_id),[1,2]);
 });
 
 test("fitted geometry remains bounded across viewport sizes and visibility permutations",()=>{
@@ -180,4 +180,21 @@ test("D.D.A canonical target projection retains exact protocol and defaults",()=
  assert.equal(targetMode(tls),"tcp_tls");assert.equal(targetPort(tls),802);assert.equal(targetEndpoint(tls),"192.0.2.1");
  const serial={port_name:"COM7",baud_rate:19200,data_bits:"seven",parity:"even",stop_bits:"two"};
  const target=basicTarget("ascii","",502,1,serial);assert.equal(targetMode(target),"serial_ascii");assert.equal(targetEndpoint(target),"COM7");assert.equal(targetPort(target),null);assert.deepEqual(target.connection.serial,serial);
+});
+
+import {rememberMode,findMode,scannerModeSettings} from "../src/types/modeSettings.ts";
+test("mode persistence replaces only one mode and snapshots inputs",()=>{
+ const entry=(mode,timeout)=>({target:{connection:{mode,endpoint:{host:"192.0.2.1",port:502}},unit_id:1},response_timeout_ms:timeout,read_retries:0,request_gap_ms:0});
+ let list=rememberMode([],entry("udp_rtu",800));list=rememberMode(list,entry("udp_mbap",1000));
+ const next=entry("udp_rtu",2000);const updated=rememberMode(list,next);next.response_timeout_ms=1;
+ assert.equal(list.length,2);assert.equal(findMode(list,"udp_rtu").response_timeout_ms,800);
+ assert.equal(findMode(updated,"udp_rtu").response_timeout_ms,2000);assert.equal(findMode(updated,"udp_mbap").response_timeout_ms,1000);
+});
+test("discovery records actual framing and never stores serial sweep guesses",()=>{
+ const p={timeout_ms:750,retries:2,request_gap_ms:20,tcp_framing:"mbap",udp_mbap:true,tls:{client_cert:null,client_key:null}};
+ const ip={type:"ip_range",from:"192.0.2.0/24",to:null,port:1802,kind:"tcp"};
+ const tls=scannerModeSettings(ip,p);assert.equal(tls.target.connection.mode,"tcp_tls");assert.equal(tls.target.connection.endpoint.port,1802);
+ assert.equal(scannerModeSettings({...ip,kind:"udp"},p).target.connection.mode,"udp_mbap");
+ assert.equal(scannerModeSettings({type:"serial_auto"},p),null);
+ assert.equal(scannerModeSettings(ip,{...p,tcp_framing:"rtu"}),null);
 });
