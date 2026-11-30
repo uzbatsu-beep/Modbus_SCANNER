@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { targetEndpoint, targetPort, targetMode } from "@/types/deviceTarget";
 import { t } from "@/i18n";
 import { computed } from "vue";
 
@@ -62,8 +63,8 @@ function select(key: string) {
           :class="{ selected: r.key === devices.selectedKey }"
           @click="select(r.key)"
         >
-          <td><span class="tag dim">{{ r.target.kind.toUpperCase() }}</span></td>
-          <td>{{ r.target.endpoint }}<span v-if="r.target.port">:{{ r.target.port }}</span></td>
+          <td><span class="tag dim">{{ targetMode(r.target).toUpperCase() }}</span></td>
+          <td>{{ targetEndpoint(r.target) }}<span v-if="targetPort(r.target)">:{{ targetPort(r.target) }}</span></td>
           <td>{{ r.target.unit_id }}</td>
           <td><span class="tag" :class="probeTag(r, 3).cls">{{ probeTag(r, 3).text }}</span></td>
           <td><span class="tag" :class="probeTag(r, 4).cls">{{ probeTag(r, 4).text }}</span></td>

@@ -43,8 +43,8 @@ function start() {
 
     <FormGrid class="">
       <FormField :label='t("transport")'><select v-model="form.kind" :disabled="scanner.isRunning">
-        <option value="tcp">TCP (MBAP)</option>
-        <option value="udp">UDP (RTU-over-UDP)</option>
+        <option value="tcp">TCP</option>
+        <option value="udp">UDP</option>
       </select></FormField>
     </FormGrid>
 

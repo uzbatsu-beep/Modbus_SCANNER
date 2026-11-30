@@ -1,3 +1,4 @@
+import { targetEndpoint, targetPort, targetMode } from "./deviceTarget.ts";
 import type { DeviceRecord } from "./ipc";
 
 export type Panel = "left" | "right" | "bottom";
@@ -51,11 +52,11 @@ export function fitLayout(state: LayoutState, width: number, height: number) {
 export function groupDevices(records: readonly DeviceRecord[]) {
   const groups = new Map<string,{ key:string; label:string; records:DeviceRecord[] }>();
   for (const record of records) {
-    const {unit_id: _unit, ...transport} = record.target;
+    const transport=record.target.connection;
     const key = JSON.stringify(transport);
     let group=groups.get(key);
     if (!group) {
-      group={key,label:record.target.kind.toUpperCase()+" · "+record.target.endpoint+(record.target.port==null?"":":"+record.target.port),records:[]};
+      group={key,label:targetMode(record.target).toUpperCase()+" · "+targetEndpoint(record.target)+(targetPort(record.target)==null?"":":"+targetPort(record.target)),records:[]};
       groups.set(key,group);
     }
     group.records.push(record);
