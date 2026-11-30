@@ -62,3 +62,5 @@ Previous PR #38 HEAD `05e76a488e36b790162b7d89987b94591f13b40e`: Windows CI [463
 - No hardware or final CF acceptance claimed. RAW idle-cache retirement, exact opening timeout semantics, stable device identity, persisted settings and D.D.A.4 still open.
 
 - PR #39 initial CI Frontend workbench test detected an obsolete impossible fixture (`tcp` with `serial_mode=ascii`); replaced with explicit TCP RTU, keeping the three-group assertion. Added exact TLS discovery → fixed scan regression against conflicting global defaults and all-seven-mode DeviceTarget serialization coverage. Initial Windows generator result pending; no acceptance claimed.
+
+- Initial Windows cargo check caught old DeviceTarget field access in metrics (`E0615`); migrated metrics and measurement test fixtures to the canonical API. Re-run required; generated binding output is still pending.

@@ -121,7 +121,7 @@ mod tests {
 
     fn channel(capacity: u32) -> Channel {
         Channel::new("session".into(), MonitorWatch {
-            key: "tag:a".into(), target: DeviceTarget { kind: TransportKind::Tcp, endpoint: "127.0.0.1".into(), port: Some(502), unit_id: 1, serial: None, serial_mode: None },
+            key: "tag:a".into(), target: DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1),
             function: 3, address: 8193, quantity: 1, name: Some("frequency".into()), unit: Some("Hz".into()),
             tag_id: Some("a".into()), spec: Some(DecodeSpec { data_type: DataType::Int16, divider: 100.0, ..Default::default() }),
         }, capacity)
