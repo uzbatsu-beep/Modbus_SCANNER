@@ -1,0 +1,292 @@
+//! Typed connection contract for ADR-015. No socket creation or IPC cutover here.
+//! Existing callers migrate together before the generated IPC contract is switched.
+use serde::{Deserialize, Serialize};
+use std::net::Ipv4Addr;
+use ts_rs::TS;
+
+use crate::communication::configuration::{
+    network_definition, serial_definition, NetworkProtocol,
+};
+use crate::modbus::common::SerialMode;
+use crate::scanner::types::SerialPortParams;
+use crate::transport::{
+    connection::{ConnectionDefinition, TransportConfig},
+    serial::DataBitsSerde,
+    tcp::TcpFraming,
+    tls::TlsParams,
+    TransportError, TransportResult,
+};
+
+/// Explicit wire framing, independent of the physical transport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireFormat {
+    Rtu,
+    Ascii,
+    Mbap,
+}
+
+impl WireFormat {
+    /// Derive from the actual worker definition; not from a coarse IPC kind.
+    pub fn from_definition(definition: &ConnectionDefinition) -> Self {
+        match &definition.transport {
+            TransportConfig::Serial { mode, .. } => match mode {
+                SerialMode::Rtu => Self::Rtu,
+                SerialMode::Ascii => Self::Ascii,
+            },
+            TransportConfig::Tcp(config) => match config.framing {
+                TcpFraming::Rtu => Self::Rtu,
+                TcpFraming::Mbap => Self::Mbap,
+            },
+            TransportConfig::Udp { mbap, .. } => {
+                if *mbap { Self::Mbap } else { Self::Rtu }
+            }
+        }
+    }
+
+    pub fn validate_unit(self, unit: u8) -> TransportResult<()> {
+        if unit == 0 || (self != Self::Mbap && unit > 247) {
+            return Err(invalid("unsupported unit ID for wire framing"));
+        }
+        Ok(())
+    }
+
+    pub const fn max_adu(self) -> usize {
+        match self {
+            Self::Rtu => 256,
+            Self::Ascii => 513,
+            Self::Mbap => 260,
+        }
+    }
+}
+
+pub const MAX_PDU: usize = 253;
+
+/// Network destination; null/omitted port selects the protocol default.
+/// Host validation is mode-specific and does not resolve DNS.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkEndpoint {
+    pub host: String,
+    pub port: Option<u16>,
+}
+
+/// Seven legal transport variants. Unit ID and operation timing are not here.
+/// The existing NetworkProtocol/SerialMode constructors own runtime mapping.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConnectionConfig {
+    SerialRtu { serial: SerialPortParams },
+    SerialAscii { serial: SerialPortParams },
+    TcpMbap { endpoint: NetworkEndpoint, connect_timeout_ms: u32 },
+    TcpRtu { endpoint: NetworkEndpoint, connect_timeout_ms: u32 },
+    TcpTls { endpoint: NetworkEndpoint, connect_timeout_ms: u32, tls: TlsParams },
+    UdpMbap { endpoint: NetworkEndpoint },
+    UdpRtu { endpoint: NetworkEndpoint },
+}
+
+fn invalid(message: &str) -> TransportError {
+    TransportError::Other(message.into())
+}
+
+fn validate_serial(serial: &SerialPortParams, mode: SerialMode) -> TransportResult<()> {
+    if serial.port_name.is_empty()
+        || serial.port_name.trim() != serial.port_name
+        || serial.port_name.chars().any(char::is_control)
+        || serial.baud_rate == 0
+    {
+        return Err(invalid("invalid serial port or baud"));
+    }
+    match (mode, serial.data_bits) {
+        (_, DataBitsSerde::Eight) | (SerialMode::Ascii, DataBitsSerde::Seven) => Ok(()),
+        _ => Err(invalid("unsupported data bits for Modbus serial framing")),
+    }
+}
+
+fn valid_tcp_hostname(host: &str) -> bool {
+    // Match the accepted D.C ASCII hostname policy. Numeric-looking legacy
+    // addresses are rejected; no DNS lookup occurs during validation.
+    if host.is_empty() || host.len() > 253 { return false; }
+    if host.parse::<Ipv4Addr>().is_ok() { return true; }
+    let mut labels = host.split('.');
+    let last = labels.clone().next_back().unwrap_or("");
+    let numeric = last.bytes().all(|b| b.is_ascii_digit());
+    let hex_numeric = last.to_ascii_lowercase().strip_prefix("0x")
+        .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_hexdigit()));
+    if numeric || hex_numeric { return false; }
+    labels.all(|label| {
+        let bytes = label.as_bytes();
+        !bytes.is_empty() && bytes.len() <= 63
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+            && bytes.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+    })
+}
+
+fn validate_endpoint(endpoint: &NetworkEndpoint, udp: bool) -> TransportResult<()> {
+    // First checkpoint follows the IPv4/ASCII D.C input scope; IPv6 live-path
+    // parity is a separate cutover check, not a change to existing callers.
+    let valid = if udp { endpoint.host.parse::<Ipv4Addr>().is_ok() }
+        else { valid_tcp_hostname(&endpoint.host) };
+    if !valid { return Err(invalid("invalid endpoint for selected protocol")); }
+    if endpoint.port == Some(0) { return Err(invalid("port must be nonzero")); }
+    Ok(())
+}
+
+fn validate_tls(tls: &TlsParams) -> TransportResult<()> {
+    match (&tls.client_cert, &tls.client_key) {
+        (None, None) => Ok(()),
+        (Some(cert), Some(key)) => {
+            let valid_path = |path: &std::path::Path| path.to_str().is_some_and(|s|
+                !s.is_empty() && s.trim() == s && !s.chars().any(char::is_control));
+            if valid_path(cert) && valid_path(key) { Ok(()) }
+            else { Err(invalid("invalid TLS certificate/key path")) }
+        }
+        _ => Err(invalid("TLS requires both certificate and key paths or neither")),
+    }
+}
+
+impl ConnectionConfig {
+    /// Convert validated settings to the existing authoritative worker definition.
+    /// No resource is registered/acquired and no connection is opened here.
+    pub fn definition(&self, name: &str) -> TransportResult<ConnectionDefinition> {
+        let definition = match self {
+            Self::SerialRtu { serial } | Self::SerialAscii { serial } => {
+                let mode = if matches!(self, Self::SerialRtu { .. }) {
+                    SerialMode::Rtu
+                } else { SerialMode::Ascii };
+                validate_serial(serial, mode)?;
+                serial_definition(name, serial, mode)
+            }
+            Self::TcpMbap { endpoint, connect_timeout_ms }
+            | Self::TcpRtu { endpoint, connect_timeout_ms }
+            | Self::TcpTls { endpoint, connect_timeout_ms, .. } => {
+                validate_endpoint(endpoint, false)?;
+                let protocol = match self {
+                    Self::TcpMbap { .. } => NetworkProtocol::TcpMbap,
+                    Self::TcpRtu { .. } => NetworkProtocol::TcpRtu,
+                    Self::TcpTls { tls, .. } => {
+                        validate_tls(tls)?;
+                        NetworkProtocol::TcpTls { tls: tls.clone() }
+                    }
+                    _ => return Err(invalid("invalid TCP variant")),
+                };
+                network_definition(name, &endpoint.host, endpoint.port, protocol,
+                    Some(*connect_timeout_ms))?
+            }
+            Self::UdpMbap { endpoint } | Self::UdpRtu { endpoint } => {
+                validate_endpoint(endpoint, true)?;
+                let protocol = if matches!(self, Self::UdpMbap { .. }) {
+                    NetworkProtocol::UdpMbap
+                } else { NetworkProtocol::UdpRtu };
+                network_definition(name, &endpoint.host, endpoint.port, protocol, None)?
+            }
+        };
+        definition.resource_key()?;
+        Ok(definition)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::communication::configuration::DEFAULT_TCP_CONNECT_TIMEOUT_MS;
+    use crate::transport::serial::{ParitySerde, StopBitsSerde};
+    use serde_json::json;
+    use std::time::Duration;
+
+    fn serial(bits: DataBitsSerde) -> SerialPortParams {
+        SerialPortParams { port_name: "COM3".into(), baud_rate: 19200,
+            data_bits: bits, parity: ParitySerde::Even, stop_bits: StopBitsSerde::Two }
+    }
+    fn endpoint(host: &str, port: Option<u16>) -> NetworkEndpoint {
+        NetworkEndpoint { host: host.into(), port }
+    }
+    fn cases() -> Vec<(&'static str, ConnectionConfig, WireFormat, Option<u16>)> {
+        let ep = endpoint("192.0.2.1", None);
+        let connect = DEFAULT_TCP_CONNECT_TIMEOUT_MS;
+        vec![
+            ("serial_rtu", ConnectionConfig::SerialRtu { serial: serial(DataBitsSerde::Eight) }, WireFormat::Rtu, None),
+            ("serial_ascii", ConnectionConfig::SerialAscii { serial: serial(DataBitsSerde::Seven) }, WireFormat::Ascii, None),
+            ("tcp_mbap", ConnectionConfig::TcpMbap { endpoint: ep.clone(), connect_timeout_ms: connect }, WireFormat::Mbap, Some(502)),
+            ("tcp_rtu", ConnectionConfig::TcpRtu { endpoint: ep.clone(), connect_timeout_ms: connect }, WireFormat::Rtu, Some(502)),
+            ("tcp_tls", ConnectionConfig::TcpTls { endpoint: ep.clone(), connect_timeout_ms: connect, tls: TlsParams::default() }, WireFormat::Mbap, Some(802)),
+            ("udp_mbap", ConnectionConfig::UdpMbap { endpoint: ep.clone() }, WireFormat::Mbap, Some(502)),
+            ("udp_rtu", ConnectionConfig::UdpRtu { endpoint: ep }, WireFormat::Rtu, Some(502)),
+        ]
+    }
+
+    #[test]
+    fn seven_tagged_modes_roundtrip_and_map_to_existing_runtime() {
+        for (mode, config, wire, port) in cases() {
+            let encoded = serde_json::to_value(&config).unwrap();
+            assert_eq!(encoded["mode"], mode);
+            let decoded: ConnectionConfig = serde_json::from_value(encoded.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&decoded).unwrap(), encoded);
+            let d = decoded.definition("test").unwrap();
+            assert_eq!(WireFormat::from_definition(&d), wire);
+            match d.transport {
+                TransportConfig::Serial { config, .. } => {
+                    assert_eq!(port, None);
+                    assert_eq!(config.baud_rate, 19200);
+                    assert_eq!(config.parity, ParitySerde::Even);
+                    assert_eq!(config.stop_bits, StopBitsSerde::Two);
+                }
+                TransportConfig::Tcp(c) => {
+                    assert_eq!(Some(c.port), port);
+                    assert_eq!(c.connect_timeout, Duration::from_millis(2000));
+                    assert_eq!(c.tls.is_some(), mode == "tcp_tls");
+                }
+                TransportConfig::Udp { port: p, .. } => assert_eq!(Some(p), port),
+            }
+            assert!(wire.validate_unit(0).is_err());
+            assert!(wire.validate_unit(1).is_ok());
+            assert!(wire.validate_unit(247).is_ok());
+            assert_eq!(wire.validate_unit(248).is_ok(), wire == WireFormat::Mbap);
+            assert_eq!(wire.validate_unit(255).is_ok(), wire == WireFormat::Mbap);
+        }
+        assert_eq!(WireFormat::Rtu.max_adu(), 256);
+        assert_eq!(WireFormat::Ascii.max_adu(), 513);
+        assert_eq!(WireFormat::Mbap.max_adu(), 260);
+        assert_eq!(MAX_PDU, 253);
+    }
+
+    #[test]
+    fn illegal_combinations_and_invalid_settings_fail_before_registration() {
+        for value in [
+            json!({"mode":"tcp_rtu","endpoint":{"host":"192.0.2.1","port":502},"connect_timeout_ms":2000,"tls":{}}),
+            json!({"mode":"udp_mbap","endpoint":{"host":"192.0.2.1","port":502},"connect_timeout_ms":2000}),
+            json!({"mode":"tcp_tls","endpoint":{"host":"192.0.2.1","port":802},"connect_timeout_ms":2000}),
+            json!({"mode":"unknown"}),
+        ] {
+            assert!(serde_json::from_value::<ConnectionConfig>(value).is_err());
+        }
+        assert!(ConnectionConfig::SerialRtu { serial: serial(DataBitsSerde::Seven) }.definition("bad").is_err());
+        for host in ["localhost", "192.0.2.256", "192.0.2.01", "192.0.2.1:502"] {
+            assert!(ConnectionConfig::UdpRtu { endpoint: endpoint(host, None) }.definition("bad").is_err());
+        }
+        for host in ["http://plc", "127.1", "0x7f000001", "plc..local", ""] {
+            assert!(ConnectionConfig::TcpMbap { endpoint: endpoint(host, None), connect_timeout_ms: 2000 }.definition("bad").is_err());
+        }
+        for timeout in [0, 20001] {
+            assert!(ConnectionConfig::TcpMbap { endpoint: endpoint("plc-01.local", None), connect_timeout_ms: timeout }.definition("bad").is_err());
+        }
+        assert!(ConnectionConfig::TcpMbap { endpoint: endpoint("192.0.2.1", Some(0)), connect_timeout_ms: 2000 }.definition("bad").is_err());
+        let tls = TlsParams { client_cert: Some("client.pem".into()), client_key: None };
+        assert!(ConnectionConfig::TcpTls { endpoint: endpoint("plc-01.local", None), connect_timeout_ms: 2000, tls }.definition("bad").is_err());
+    }
+
+    #[test]
+    fn explicit_port_and_connect_timeout_retained() {
+        let config = ConnectionConfig::TcpTls { endpoint: endpoint("plc-01.local", Some(1802)),
+            connect_timeout_ms: 4000, tls: TlsParams { client_cert: Some("client.pem".into()), client_key: Some("client.key".into()) } };
+        let d = config.definition("test").unwrap();
+        match d.transport {
+            TransportConfig::Tcp(c) => {
+                assert_eq!(c.port, 1802);
+                assert_eq!(c.connect_timeout, Duration::from_millis(4000));
+                assert!(c.tls.unwrap().client_key.is_some());
+            }
+            _ => panic!("expected TLS TCP definition"),
+        }
+    }
+}

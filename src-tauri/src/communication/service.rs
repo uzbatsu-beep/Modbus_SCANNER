@@ -25,8 +25,8 @@ pub struct ProtocolOutcome{
 }
 fn invalid(reason:&str)->TransportError{TransportError::Modbus(ModbusError::InvalidFrame(reason.into()))}
 fn word(bytes:&[u8])->u16{u16::from_be_bytes([bytes[0],bytes[1]])}
-fn validate_request(r:&ProtocolRequest,kind:TransportKind)->TransportResult<()>{
-    if r.unit==0 || (matches!(kind,TransportKind::Rtu|TransportKind::Ascii)&&r.unit>247){return Err(invalid("unsupported unit id"));}
+fn validate_request(r:&ProtocolRequest,wire:crate::communication::contract::WireFormat)->TransportResult<()>{
+    wire.validate_unit(r.unit)?;
     if r.timeout.is_zero()||r.timeout>Duration::from_secs(60){return Err(invalid("response timeout bounds"));}
     let p=&r.pdu;
     let Some(&fc)=p.first() else{return Err(invalid("empty PDU"));};
@@ -118,7 +118,7 @@ impl PreparedRequest{
     fn new(definition:&ConnectionDefinition,request:ProtocolRequest)->TransportResult<Self>{
         definition.resource_key()?;
         let (kind,engine)=framing(definition);
-        validate_request(&request,kind)?;
+        validate_request(&request,crate::communication::contract::WireFormat::from_definition(definition))?;
         let tx=next_transaction_id();
         let unit=request.unit;
         let pdu=request.pdu;
@@ -150,9 +150,9 @@ mod tests{
     #[test]
     fn validates_spans_and_write_echo(){
         let request=|pdu|ProtocolRequest{unit:1,pdu,timeout:Duration::from_millis(100),priority:Priority::Normal};
-        assert!(validate_request(&request(vec![3,255,255,0,2]),TransportKind::Tcp).is_err());
-        assert!(validate_request(&request(vec![3,0,0,0,1]),TransportKind::Tcp).is_ok());
-        assert!(validate_request(&request(vec![16,0,0,0,2,2,0,1]),TransportKind::Tcp).is_err());
+        assert!(validate_request(&request(vec![3,255,255,0,2]),crate::communication::contract::WireFormat::Mbap).is_err());
+        assert!(validate_request(&request(vec![3,0,0,0,1]),crate::communication::contract::WireFormat::Mbap).is_ok());
+        assert!(validate_request(&request(vec![16,0,0,0,2,2,0,1]),crate::communication::contract::WireFormat::Mbap).is_err());
         assert!(verify_payload(&Pdu::Response{function:6,data:vec![0,1,0,4]},&[6,0,1,0,5]).is_err());
         assert!(verify_payload(&Pdu::Response{function:3,data:vec![2,0,42]},&[3,0,1,0,2]).is_err());
         assert!(verify_payload(&Pdu::Exception{function:3,code:2},&[3,0,0,0,1]).is_ok());

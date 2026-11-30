@@ -48,8 +48,12 @@ export function parseHost(raw:string):Result<string>{
  if(/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(labels[labels.length-1]??""))return fail("syntax");
  return ok(raw);
 }
+export function parseEndpointHost(raw:string,m:NetworkMode):Result<string>{
+ if(m==="udp_mbap"||m==="udp_rtu"){const ip=parseIpv4(raw);return ip.ok?ok(raw):ip;}
+ return parseHost(raw);
+}
 export function parseEndpoint(d:EndpointDraft,m:NetworkMode):Result<{host:string;port:number}>{
- const host=parseHost(d.host);if(!host.ok)return host;
+ const host=parseEndpointHost(d.host,m);if(!host.ok)return host;
  const port=d.overridePort?parseIntegerDraft(d.port,1,65535):ok(defaultPort(m));
  return port.ok?ok({host:host.value,port:port.value}):port;
 }

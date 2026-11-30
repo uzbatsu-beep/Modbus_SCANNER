@@ -28,3 +28,5 @@ ADR-007 — Prototype schema break (maintainer-approved 2026-11-26): no legacy m
 - [ADR-013 — Windows Preview channel](013-windows-preview.md): separate rapid visual builds, no release promotion.
 
 - [ADR-014 — Engineering Inputs & Component Library](014-engineering-inputs.md): EI-01–EI-12 approved, staged implementation.
+
+- [ADR-015 — Unified IPC & Connection Foundation](015-unified-ipc-connection-foundation.md): CFD-01–14 approved 2026-11-30; staged D.D.A, CF-01–18.

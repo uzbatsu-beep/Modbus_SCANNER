@@ -53,3 +53,6 @@ B.1 pure address/FC/quantity/range validation; B.2 engineering inputs (AddressIn
 
 ## .02.D.C — communication component implementation
 Maintainer authorized D.C after D.B acceptance (PR #33 discussion, evidence PR #34 pending at branch creation). Bounded scope: D.C.1 seven-mode draft and capability audit; D.C.2 serial/endpoint/timing/TLS editors; D.C.3 IPv4 scope validation; D.C.4 offline Gallery and deterministic tests. See [D.C capability audit and targeted acceptance](UI_COMMUNICATION_ACCEPTANCE.md). D.D remains the working Scanner/Manual pilot; no unsupported mode or connect timeout exposed in live IPC. No repeat of D.A/D.B manual matrices unless impacted. No merge before review.
+
+## .02.D.D — approved 2026-11-30
+D.C accepted 38/38 manual subchecks (PR #36). [ADR-015](adr/015-unified-ipc-connection-foundation.md) records CFD-01–14. D.D.A.1–4: typed contract, backend propagation, identity/persistence, regressions in one PR, followed by D.D.B Scanner integration, D.D.C Manual integration and D.D.D integration acceptance. See [CF criteria](UI_CONNECTION_FOUNDATION.md). D.D.A is not a replacement for C.3/C.4/B.3/B.4 or an official release. Primary manual acceptance moves to working tools.
