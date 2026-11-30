@@ -28,6 +28,7 @@ export * from "./LoggerStatus";
 export * from "./ManualResponse";
 export * from "./ManualTiming";
 export * from "./MetricRow";
+export * from "./ModeSettings";
 export * from "./MonitorSample";
 export * from "./MonitorUpdate";
 export * from "./MonitorValueState";
