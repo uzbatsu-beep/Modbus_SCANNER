@@ -20,6 +20,7 @@ use crate::modbus::frame::{
 };
 use crate::communication::configuration::{network_definition,serial_definition,NetworkProtocol};
 use crate::communication::service::{CommunicationService,ProtocolRequest};
+use crate::communication::contract::WireFormat;
 use crate::transport::TransportError;
 
 use crate::state::AppState;
@@ -106,20 +107,7 @@ pub struct ManualResponse {
 }
 
 fn build_adu(kind: TransportKind, unit_id: u8, pdu: &[u8]) -> Vec<u8> {
-    match kind {
-        TransportKind::Rtu => crate::modbus::rtu::encode(UnitId(unit_id), pdu),
-        TransportKind::Ascii => crate::modbus::ascii::encode(UnitId(unit_id), pdu),
-        TransportKind::Tcp => {
-            let mut frame = Vec::with_capacity(7 + pdu.len());
-            frame.extend_from_slice(&0u16.to_be_bytes());
-            frame.extend_from_slice(&0u16.to_be_bytes());
-            frame.extend_from_slice(&((1 + pdu.len()) as u16).to_be_bytes());
-            frame.push(unit_id);
-            frame.extend_from_slice(pdu);
-            frame
-        }
-        TransportKind::Udp => crate::modbus::rtu::encode(UnitId(unit_id), pdu),
-    }
+    WireFormat::from_scan(kind,crate::transport::tcp::TcpFraming::Mbap,false).encode(unit_id,pdu,0)
 }
 
 /// Manual writes and arbitrary raw frames can change equipment state. A lost
@@ -199,6 +187,7 @@ async fn manual_transact(
     let timeout=Duration::from_millis(timing.map(|t|t.timeout_ms).unwrap_or(800).clamp(50,10_000) as u64);
     let retries=permitted_retries(timing,policy);
     let mut definition=manual_definition(target)?;
+    WireFormat::from_definition(&definition).validate_unit(target.unit_id)?;
     if let Some(pdu)=structured_pdu {
         let lease=manager.acquire(definition)?;
         let mut attempts=0;
@@ -304,46 +293,6 @@ fn verify_and_parse(
     };
 
     validate_response_function(pdu, expected_fc)
-}
-
-/// Raw frame mode intentionally permits malformed protocol fields for bench
-/// diagnostics, but empty and oversized messages are never useful and can
-/// destabilize a serial gateway or allocate excessive transport buffers.
-fn validate_raw_payload_size(
-    kind: TransportKind,
-    is_full_adu: bool,
-    payload: &[u8],
-) -> Result<(), String> {
-    if payload.is_empty() {
-        return Err("empty raw PDU/ADU is not allowed".into());
-    }
-    let maximum = if is_full_adu {
-        match kind {
-            TransportKind::Rtu | TransportKind::Udp => 256,
-            TransportKind::Ascii => 513,
-            TransportKind::Tcp => 260,
-        }
-    } else {
-        253 // PDU maximum under the Modbus application protocol
-    };
-    if payload.len() > maximum {
-        return Err(format!(
-            "raw frame size {} exceeds the {maximum}-byte limit",
-            payload.len()
-        ));
-    }
-    Ok(())
-}
-
-/// Reject broadcast destinations encoded directly inside a caller-supplied ADU.
-/// Checking only target.unit_id is insufficient in full-ADU mode.
-fn is_raw_broadcast(kind: TransportKind, payload: &[u8]) -> bool {
-    match kind {
-        TransportKind::Rtu | TransportKind::Udp => payload.first() == Some(&0),
-        TransportKind::Tcp => payload.get(6) == Some(&0),
-        TransportKind::Ascii => payload.len() >= 3 &&
-            payload[0] == b':' && payload[1] == b'0' && payload[2] == b'0',
-    }
 }
 
 /// All interpretations and float hints for 1–2 selected raw registers (P3-01/02).
@@ -565,20 +514,8 @@ pub async fn send_raw_frame(
     }
     let bytes = hex::decode(req.adu_hex.trim().replace(' ', ""))
         .map_err(|e| format!("bad hex: {e}"))?;
-    validate_raw_payload_size(req.target.kind, req.is_full_adu, &bytes)?;
-
-    let adu = if req.is_full_adu {
-        bytes
-    } else {
-        build_adu(req.target.kind, req.target.unit_id, &bytes)
-    };
-
-    if adu.is_empty() {
-        return Err("empty frame".into());
-    }
-    if req.is_full_adu && is_raw_broadcast(req.target.kind, &adu) {
-        return Err("broadcast raw ADU (unit 0) is blocked".into());
-    }
+    let wire=WireFormat::from_definition(&manual_definition(&req.target).map_err(|e|e.to_string())?);
+    let adu=wire.prepare_raw(req.target.unit_id,req.is_full_adu,&bytes,crate::scanner::engine::next_transaction_id())?;
 
     match manual_transact(manager, &req, adu, 8, ManualRetryPolicy::SingleShot, None).await {
         Ok((resp, rtt, _)) => Ok(ManualResponse {
@@ -656,10 +593,10 @@ mod reliability_tests {
 
     #[test]
     fn full_raw_adu_cannot_bypass_broadcast_protection() {
-        assert!(is_raw_broadcast(TransportKind::Rtu, &[0, 6, 0, 0]));
-        assert!(is_raw_broadcast(TransportKind::Ascii, b":00060000"));
-        assert!(is_raw_broadcast(TransportKind::Tcp, &[0, 1, 0, 0, 0, 6, 0, 6]));
-        assert!(!is_raw_broadcast(TransportKind::Tcp, &[0, 1, 0, 0, 0, 6, 1, 6]));
+        assert!(WireFormat::Rtu.raw_unit(&[0, 6, 0, 0]) == Some(0));
+        assert!(WireFormat::Ascii.raw_unit(b":00060000") == Some(0));
+        assert!(WireFormat::Mbap.raw_unit(&[0, 1, 0, 0, 0, 6, 0, 6]) == Some(0));
+        assert!(WireFormat::Mbap.raw_unit(&[0, 1, 0, 0, 0, 6, 1, 6]) == Some(1));
     }
 
     #[test]
@@ -717,18 +654,18 @@ mod write_safety_tests {
 
     #[test]
     fn raw_payload_rejects_empty_and_oversized_frames_before_transmission() {
-        for kind in [TransportKind::Tcp, TransportKind::Rtu, TransportKind::Ascii, TransportKind::Udp] {
-            assert!(validate_raw_payload_size(kind, false, &[]).is_err());
-            assert!(validate_raw_payload_size(kind, true, &[]).is_err());
-            assert!(validate_raw_payload_size(kind, false, &[3, 0, 0, 0, 1]).is_ok());
-            assert!(validate_raw_payload_size(kind, false, &vec![3; 254]).is_err());
+        for kind in [WireFormat::Mbap, WireFormat::Rtu, WireFormat::Ascii] {
+            assert!(kind.validate_raw_size(false, &[]).is_err());
+            assert!(kind.validate_raw_size(true, &[]).is_err());
+            assert!(kind.validate_raw_size(false, &[3, 0, 0, 0, 1]).is_ok());
+            assert!(kind.validate_raw_size(false, &vec![3; 254]).is_err());
         }
-        assert!(validate_raw_payload_size(TransportKind::Rtu, true, &vec![0; 256]).is_ok());
-        assert!(validate_raw_payload_size(TransportKind::Rtu, true, &vec![0; 257]).is_err());
-        assert!(validate_raw_payload_size(TransportKind::Tcp, true, &vec![0; 260]).is_ok());
-        assert!(validate_raw_payload_size(TransportKind::Tcp, true, &vec![0; 261]).is_err());
-        assert!(validate_raw_payload_size(TransportKind::Ascii, true, &vec![0; 513]).is_ok());
-        assert!(validate_raw_payload_size(TransportKind::Ascii, true, &vec![0; 514]).is_err());
+        assert!(WireFormat::Rtu.validate_raw_size(true, &vec![0; 256]).is_ok());
+        assert!(WireFormat::Rtu.validate_raw_size(true, &vec![0; 257]).is_err());
+        assert!(WireFormat::Mbap.validate_raw_size(true, &vec![0; 260]).is_ok());
+        assert!(WireFormat::Mbap.validate_raw_size(true, &vec![0; 261]).is_err());
+        assert!(WireFormat::Ascii.validate_raw_size(true, &vec![0; 513]).is_ok());
+        assert!(WireFormat::Ascii.validate_raw_size(true, &vec![0; 514]).is_err());
     }
 
     #[test]

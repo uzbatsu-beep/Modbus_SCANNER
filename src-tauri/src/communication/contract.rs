@@ -7,7 +7,7 @@ use ts_rs::TS;
 use crate::communication::configuration::{
     network_definition, serial_definition, NetworkProtocol,
 };
-use crate::modbus::common::SerialMode;
+use crate::modbus::common::{SerialMode, TransportKind, UnitId};
 use crate::scanner::types::SerialPortParams;
 use crate::transport::{
     connection::{ConnectionDefinition, TransportConfig},
@@ -40,6 +40,70 @@ impl WireFormat {
             TransportConfig::Udp { mbap, .. } => {
                 if *mbap { Self::Mbap } else { Self::Rtu }
             }
+        }
+    }
+
+    /// Legacy Scanner adapter until typed target propagation is complete.
+    pub fn from_scan(kind: TransportKind, tcp: TcpFraming, udp_mbap: bool) -> Self {
+        match kind {
+            TransportKind::Rtu => Self::Rtu,
+            TransportKind::Ascii => Self::Ascii,
+            TransportKind::Tcp => if tcp == TcpFraming::Mbap { Self::Mbap } else { Self::Rtu },
+            TransportKind::Udp => if udp_mbap { Self::Mbap } else { Self::Rtu },
+        }
+    }
+
+    /// Encode using the same wire codec as Scanner. Callers validate size first.
+    pub fn encode(self, unit: u8, pdu: &[u8], tx: u16) -> Vec<u8> {
+        match self {
+            Self::Rtu => crate::modbus::rtu::encode(UnitId(unit), pdu),
+            Self::Ascii => crate::modbus::ascii::encode(UnitId(unit), pdu),
+            Self::Mbap => {
+                let mut frame = Vec::with_capacity(7 + pdu.len());
+                frame.extend_from_slice(&tx.to_be_bytes());
+                frame.extend_from_slice(&0u16.to_be_bytes());
+                frame.extend_from_slice(&((1 + pdu.len()) as u16).to_be_bytes());
+                frame.push(unit);
+                frame.extend_from_slice(pdu);
+                frame
+            }
+        }
+    }
+
+    /// Recognize the destination even in a malformed full ADU. Do not repair
+    /// CRC, LRC, protocol ID or length; RAW is a bench diagnostic operation.
+    pub fn raw_unit(self, payload: &[u8]) -> Option<u8> {
+        match self {
+            Self::Rtu => payload.first().copied(),
+            Self::Mbap => payload.get(6).copied(),
+            Self::Ascii => {
+                if payload.first() != Some(&b':') { return None; }
+                let pair = payload.get(1..3)?;
+                if !pair.iter().all(|b| b.is_ascii_hexdigit()) { return None; }
+                u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()
+            }
+        }
+    }
+
+    pub fn validate_raw_size(self, full_adu: bool, payload: &[u8]) -> Result<(), String> {
+        let maximum = if full_adu { self.max_adu() } else { MAX_PDU };
+        if payload.is_empty() { return Err("empty raw PDU/ADU is not allowed".into()); }
+        if payload.len() > maximum {
+            return Err(format!("raw frame size {} exceeds the {maximum}-byte limit", payload.len()));
+        }
+        Ok(())
+    }
+
+    pub fn prepare_raw(self, unit: u8, full_adu: bool, payload: &[u8], tx: u16) -> Result<Vec<u8>, String> {
+        self.validate_unit(unit).map_err(|e| e.to_string())?;
+        self.validate_raw_size(full_adu, payload)?;
+        if full_adu {
+            if let Some(encoded) = self.raw_unit(payload) {
+                self.validate_unit(encoded).map_err(|e| e.to_string())?;
+            }
+            Ok(payload.to_vec())
+        } else {
+            Ok(self.encode(unit, payload, tx))
         }
     }
 
@@ -288,5 +352,30 @@ mod tests {
             }
             _ => panic!("expected TLS TCP definition"),
         }
+    }
+}
+
+#[cfg(test)]
+mod raw_policy_tests {
+    use super::*;
+    #[test]
+    fn framing_limits_and_raw_payload_policy() {
+        for wire in [WireFormat::Rtu,WireFormat::Ascii,WireFormat::Mbap] {
+            let payload=[3,0,0,0,1];
+            let adu=wire.encode(1,&payload,19);
+            assert_eq!(wire.prepare_raw(1,false,&payload,19).unwrap(),adu);
+            assert_eq!(wire.prepare_raw(1,true,&adu,88).unwrap(),adu);
+            assert_eq!(wire.raw_unit(&adu),Some(1));
+            assert!(wire.prepare_raw(0,false,&payload,19).is_err());
+            assert!(wire.prepare_raw(1,true,&wire.encode(0,&payload,19),19).is_err());
+            assert_eq!(wire.prepare_raw(1,true,&wire.encode(255,&payload,19),19).is_ok(),wire==WireFormat::Mbap);
+            assert!(wire.validate_raw_size(false,&[0;253]).is_ok());
+            assert!(wire.validate_raw_size(false,&[0;254]).is_err());
+            assert!(wire.validate_raw_size(true,&vec![0;wire.max_adu()]).is_ok());
+            assert!(wire.validate_raw_size(true,&vec![0;wire.max_adu()+1]).is_err());
+        }
+        assert_eq!(WireFormat::from_scan(TransportKind::Tcp,TcpFraming::Rtu,false),WireFormat::Rtu);
+        assert_eq!(WireFormat::from_scan(TransportKind::Udp,TcpFraming::Mbap,true),WireFormat::Mbap);
+        assert_eq!(WireFormat::Ascii.raw_unit(b":ff"),Some(255));
     }
 }
