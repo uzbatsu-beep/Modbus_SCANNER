@@ -27,7 +27,7 @@ Sources: [configuration](../src-tauri/src/communication/configuration.rs), [engi
 - Unit policy MBAP 1–255; RTU framing 1–247 per D.B fixture. Preserve broadcast restrictions; D.D audit per actual operation.
 - D.C manual scope deliberately shortened; no repeated full D.A/D.B matrix. Prepared data for boundaries if needed. No architecture-level static import guard yet; pure modules and offline code review plus existing CI.
 
-## Targeted acceptance (NOT RUN)
+## Targeted acceptance (completed 2026-11-30)
 | ID | Criterion |
 |---|---|
 | DC-01 | Switch all seven modes; per-mode raw drafts retained (including invalid values); port default 502/802, explicit override retained; TLS only MBAP; capability labels distinguish blocked Manual paths |
@@ -37,3 +37,23 @@ Sources: [configuration](../src-tauri/src/communication/configuration.rs), [engi
 | DC-05 | Targeted new UI review RU/EN and representative theme/narrow layout; no D.A/D.B repetition. CI + Windows QA + exact-SHA Preview; log evidence and limitations separately |
 
 No hardware acceptance. No actual packet, certificate, port or connection test in Gallery. D.D practical tool integration remains next.
+
+## PR #35 — D.C acceptance evidence (2026-11-30)
+
+Maintainer tested Windows Preview x64 v1.0.1 Build 15.1, source SHA `7feda816ec0342341bdc3d55fe3137279db9f91b`, artifact `15322890455`. PR #35 merged at `37fa4e706aec57762e10cff127e028c718c93da9`. Evidence applies to the Preview SHA, not a separately tested merge build. [Acceptance log](https://github.com/uzbatsu-beep/Modbus_SCANNER/pull/35#issuecomment-7268774702).
+
+| ID | Result | Evidence |
+|---|---|---|
+| DC-01 | PASS 8/8 | Seven modes, conditional fields, independent drafts, default ports, override and invalid-draft retention/recovery, Discovery/Manual capability indicators. |
+| DC-02 | PASS 8/8 | RTU/ASCII data bits, parity, stop bits, framing retention, COM/baud validation, empty/paired TLS paths and rejection of one-sided paths. |
+| DC-03 | PASS 10/10 | IPv4/hostname/port syntax and limits, single IP, inclusive cross-octet range, reversed/oversized range rejection, CIDR and invalid-draft recovery. |
+| DC-04 | PASS 8/8 | Separate connect/response timing, boundary and lexical validation, mode-specific retention, single-shot Write/RAW policy indication. |
+| DC-05 | PASS 4/4 | Light/dark themes, RU/EN, narrow TLS layout and keyboard navigation; automated checks also passed. |
+
+CI [46291748474](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46291748474): Frontend, Governance and Windows Backend PASS; Linux/macOS intentionally skipped under Windows-first policy. [Windows QA 46291748556](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46291748556) and [Preview 46291748531](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46291748531) PASS on tested SHA.
+
+**D.C: 5/5 groups complete, 38/38 maintainer-reported manual subchecks PASS, no defects reported.** Exact Windows/WebView2 versions, DPI, viewport dimensions and downloaded ZIP checksum not supplied. No physical transport, DNS, certificate loading/authentication, timing measurement, on-wire retries, actual live IPC mapping or official release acceptance claimed. Existing unresolved UI/runtime and communication obligations remain separate.
+
+## Next stage — D.D (proposal; approval required)
+
+Move primary manual acceptance to working Scanner and Manual tools. First audit actual Rust/IPC identity, timing, persistence and cross-tool handoff; then agree a bounded D.D.A foundation before implementation. Advanced framing/TLS and configurable connect timing must either be mapped authoritatively or explicitly blocked, never silently downgraded. Preserve read-only scanning/monitoring, single-shot confirmed Write/RAW, cancellation, resource ownership and global/local active-operation controls. No repeat of D.A–D.C matrices unless impacted. No implementation or architecture approval implied by this evidence entry.
