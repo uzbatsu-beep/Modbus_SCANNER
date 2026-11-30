@@ -163,3 +163,13 @@ test("D.C serial framing, paired TLS paths and independent timing with single-sh
  assert.equal(parseTiming({...t,connect:"invalid"},"udp_mbap").value.connect_timeout_ms,null);
  for(const [key,v] of [["response","49"],["response","10001"],["retries","6"],["gap","1001"],["response","1e3"]])assert.equal(parseTiming({...t,[key]:v},"tcp_mbap").ok,false);
 });
+
+test("D.D.A UDP endpoint requires literal IPv4 while TCP permits hostname",()=>{
+ for(const m of ["udp_mbap","udp_rtu"]){
+  for(const host of ["localhost","plc-01.local","127.1","192.0.2.01","192.0.2.256","192.0.2.1:502"]){
+   assert.equal(parseEndpoint({host,port:"502",overridePort:false},m).ok,false);
+  }
+  assert.deepEqual(parseEndpoint({host:"192.0.2.1",port:"1502",overridePort:true},m),{ok:true,value:{host:"192.0.2.1",port:1502}});
+ }
+ for(const m of ["tcp_mbap","tcp_rtu","tcp_tls"])assert.equal(parseEndpoint({host:"plc-01.local",port:"502",overridePort:false},m).ok,true);
+});

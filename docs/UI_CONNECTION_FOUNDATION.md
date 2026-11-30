@@ -36,3 +36,11 @@ Approved 2026-11-30; [ADR-015](adr/015-unified-ipc-connection-foundation.md). Ba
 
 ## Scope
 No manual Gallery matrix repeat. D.D.A automatic evidence, D.D.B/C actual working tools, D.D.D integration acceptance. Physical communication, TLS and measured timing remain separate. Keep global/local controls and existing safeguards. No official release or merge authorized by this document.
+
+## D.D.A.1 — initial contract checkpoint (2026-11-30)
+- Added Rust `communication/contract.rs`: seven tagged connection variants, existing constructor mapping, validated serial framing, endpoint, port, connect timeout and TLS path pairing; wire framing derived from actual runtime definition, unit limits and ADU sizes.
+- Structured CommunicationService unit check now uses actual framing (including RTU over TCP/UDP). Scanner direct paths and RAW remain to be aligned in D.D.A.2; no full seven-mode IPC propagation claim.
+- D.C EndpointInput now explicitly requires numeric IPv4 for UDP, with localized hint and frontend regression. TCP still accepts ASCII hostname. Existing live forms unchanged; IPv6 endpoint parity to be audited before full cutover.
+- Added deterministic Rust tests for JSON round-trip, illegal combinations, explicit settings and Unit ID boundaries. Added frontend endpoint regression. Tests authored, not executed locally. CI on exact head pending.
+- Transitional stage: existing DeviceTarget/ManualTarget and generated bindings remain unchanged to avoid partial incompatible cutover. TS derives on new connection types; generator registration/export and unified DeviceTarget are outstanding before D.D.A completion.
+- D.D.A.2–4, CF-03–05/07–18 overall acceptance, project v3, identity and persistence, runtime RAW policy and live form adaptation remain open. No merge or release.
