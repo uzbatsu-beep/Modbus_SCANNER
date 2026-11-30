@@ -19,8 +19,8 @@ test("layout fit retains center and never mutates saved widths or visibility",()
  assert.equal(state.right,520);assert.equal(state.rightVisible,true);
 });
 test("grouping distinguishes port and framing and preserves unit identity",()=>{
- const r=(key,unit,port=502,serial_mode=null)=>({key,target:{connection:{mode:serial_mode==="rtu"?"tcp_rtu":"tcp_mbap",endpoint:{host:"localhost",port},connect_timeout_ms:2000},unit_id:unit}});
- const gs=groupDevices([r("b",2),r("a",1),r("c",1,503),r("d",1,502,"ascii")]);
+ const r=(key,unit,port=502,mode="tcp_mbap")=>({key,target:{connection:{mode,endpoint:{host:"localhost",port},connect_timeout_ms:2000},unit_id:unit}});
+ const gs=groupDevices([r("b",2),r("a",1),r("c",1,503),r("d",1,502,"tcp_rtu")]);
  assert.equal(gs.length,3);
  assert.deepEqual(gs.find(g=>g.records.length===2).records.map(r=>r.key),["a","b"]);
 });

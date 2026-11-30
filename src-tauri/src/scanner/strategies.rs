@@ -1059,3 +1059,33 @@ mod wire_policy_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod exact_target_tests {
+    use super::*;
+    use crate::transport::tcp::TcpFraming;
+    use crate::transport::tls::TlsParams;
+    #[test]
+    fn discovered_tls_target_survives_fixed_scan_with_conflicting_global_defaults() {
+        let tls=TlsParams{client_cert:Some("client.pem".into()),client_key:Some("client.key".into())};
+        let params=ScanParams{tls:Some(tls.clone()),tcp_framing:TcpFraming::Mbap,ip_allowlist:vec!["127.0.0.1/32".into()],probe_functions:vec![3],..Default::default()};
+        let mut discovery=build_strategy(ScanTarget::IpRange{from:"127.0.0.1".into(),to:None,port:1802,kind:super::super::types::IpTransportKind::Tcp},params).unwrap();
+        let Some(WorkItem::Probe{target,..})=discovery.next_item() else {panic!("expected discovery probe")};
+        let serialized=serde_json::to_value(&target).unwrap();
+        assert_eq!(target.port(),Some(1802));
+        assert_eq!(serialized["connection"]["mode"],"tcp_tls");
+        let different=ScanParams{tcp_framing:TcpFraming::Rtu,tls:None,ip_allowlist:vec!["127.0.0.1/32".into()],probe_functions:vec![3],..Default::default()};
+        let mut fixed=build_strategy(ScanTarget::SingleDevice{target,register_plan:vec![]},different).unwrap();
+        let Some(WorkItem::Probe{target,..})=fixed.next_item() else {panic!("expected fixed probe")};
+        assert_eq!(serde_json::to_value(&target).unwrap(),serialized);
+        let definition=target.definition("fixed").unwrap();
+        match definition.transport {
+            crate::transport::connection::TransportConfig::Tcp(c)=>{
+                assert_eq!(c.port,1802);
+                assert_eq!(c.framing,TcpFraming::Mbap);
+                assert_eq!(c.tls,Some(tls));
+            }
+            _=>panic!("expected TCP TLS"),
+        }
+    }
+}

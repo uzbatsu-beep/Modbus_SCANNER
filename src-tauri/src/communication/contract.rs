@@ -368,6 +368,12 @@ mod tests {
             assert_eq!(encoded["mode"], mode);
             let decoded: ConnectionConfig = serde_json::from_value(encoded.clone()).unwrap();
             assert_eq!(serde_json::to_value(&decoded).unwrap(), encoded);
+            let target = crate::scanner::types::DeviceTarget {connection:decoded.clone(),unit_id:1};
+            let encoded_target=serde_json::to_value(&target).unwrap();
+            let target:crate::scanner::types::DeviceTarget=serde_json::from_value(encoded_target.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&target).unwrap(),encoded_target);
+            assert_eq!(target.wire(),wire);
+            assert_eq!(WireFormat::from_definition(&target.definition("target").unwrap()),wire);
             let d = decoded.definition("test").unwrap();
             assert_eq!(WireFormat::from_definition(&d), wire);
             match d.transport {
