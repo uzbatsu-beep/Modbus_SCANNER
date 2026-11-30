@@ -10,6 +10,8 @@
 use std::net::Ipv4Addr;
 
 use crate::modbus::common::SerialMode;
+use crate::communication::contract::{ConnectionConfig, NetworkEndpoint, WireFormat};
+use crate::communication::configuration::{NetworkProtocol, DEFAULT_TCP_CONNECT_TIMEOUT_MS};
 use crate::modbus::frame::request;
 use super::safety::IpPolicy;
 
@@ -183,17 +185,7 @@ impl ScanStrategy for UnitIdStrategy {
 
             match probe_pdu(function) {
                 Some(pdu) => {
-                    let target = DeviceTarget {
-                        kind: match self.mode {
-                            SerialMode::Rtu => crate::modbus::common::TransportKind::Rtu,
-                            SerialMode::Ascii => crate::modbus::common::TransportKind::Ascii,
-                        },
-                        endpoint: self.port.port_name.clone(),
-                        port: None,
-                        unit_id,
-                        serial: Some(self.port.clone()),
-                        serial_mode: Some(self.mode),
-                    };
+                    let target = DeviceTarget::serial_target(self.port.clone(),self.mode,unit_id);
                     return Some(WorkItem::Probe {
                         target,
                         function,
@@ -280,23 +272,13 @@ impl BaudSweepStrategy {
 
     fn target_for(&self, setting: (u32, SerialFraming), unit_id: u8) -> DeviceTarget {
         let (baud, framing) = setting;
-        DeviceTarget {
-            kind: match self.sweep.mode {
-                SerialMode::Rtu => crate::modbus::common::TransportKind::Rtu,
-                SerialMode::Ascii => crate::modbus::common::TransportKind::Ascii,
-            },
-            endpoint: self.sweep.port_name.clone(),
-            port: None,
-            unit_id,
-            serial: Some(super::types::SerialPortParams {
-                port_name: self.sweep.port_name.clone(),
-                baud_rate: baud,
-                data_bits: framing.data_bits,
-                parity: framing.parity,
-                stop_bits: framing.stop_bits,
-            }),
-            serial_mode: Some(self.sweep.mode),
-        }
+        DeviceTarget::serial_target(super::types::SerialPortParams {
+            port_name: self.sweep.port_name.clone(),
+            baud_rate: baud,
+            data_bits: framing.data_bits,
+            parity: framing.parity,
+            stop_bits: framing.stop_bits,
+        },self.sweep.mode,unit_id)
     }
 }
 
@@ -615,14 +597,7 @@ mod register_scan_tests {
 
     fn spec(mode: RegisterScanMode, batch: u16) -> RegisterScanParams {
         RegisterScanParams {
-            target: DeviceTarget {
-                kind: crate::modbus::common::TransportKind::Tcp,
-                endpoint: "127.0.0.1".into(),
-                port: Some(502),
-                unit_id: 1,
-                serial: None,
-                serial_mode: None,
-            },
+            target: DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1),
             function: 0x03,
             start: 0,
             end: 99,
@@ -685,8 +660,7 @@ mod register_scan_tests {
 
 /// IP range scan: IPv4 from..=to (or CIDR), one TCP/UDP port, unit ids.
 pub struct IpRangeStrategy {
-    kind: super::types::IpTransportKind,
-    port: u16,
+    connection: ConnectionConfig,
     unit_ids: Vec<u8>,
     ips: Vec<Ipv4Addr>,
     params: ScanParams,
@@ -698,16 +672,14 @@ pub struct IpRangeStrategy {
 
 impl IpRangeStrategy {
     pub fn new(
-        kind: super::types::IpTransportKind,
-        port: u16,
+        connection: ConnectionConfig,
         unit_ids: Vec<u8>,
         ips: Vec<Ipv4Addr>,
         params: ScanParams,
     ) -> Self {
         let total = (ips.len() as u64) * (unit_ids.len() as u64) * (params.probe_functions.len() as u64);
         Self {
-            kind,
-            port,
+            connection,
             unit_ids,
             ips,
             params,
@@ -778,21 +750,7 @@ impl ScanStrategy for IpRangeStrategy {
 
             match probe_pdu(function) {
                 Some(pdu) => {
-                    let target = DeviceTarget {
-                        kind: match self.kind {
-                            super::types::IpTransportKind::Tcp => {
-                                crate::modbus::common::TransportKind::Tcp
-                            }
-                            super::types::IpTransportKind::Udp => {
-                                crate::modbus::common::TransportKind::Udp
-                            }
-                        },
-                        endpoint: ip.to_string(),
-                        port: Some(self.port),
-                        unit_id,
-                        serial: None,
-                        serial_mode: None,
-                    };
+                    let target = DeviceTarget { connection: self.connection.clone().with_host(ip.to_string()), unit_id };
                     return Some(WorkItem::Probe {
                         target,
                         function,
@@ -847,6 +805,7 @@ fn register_work(target: &DeviceTarget, r: &RegisterRange) -> Option<WorkItem> {
     })
 }
 
+#[cfg(test)]
 fn scan_wire(kind: crate::modbus::common::TransportKind, params: &ScanParams) -> crate::communication::contract::WireFormat {
     crate::communication::contract::WireFormat::from_scan(kind,params.tcp_framing,params.udp_mbap)
 }
@@ -888,7 +847,7 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
         }
         ScanTarget::RegisterScan { scan } => {
             policy.check_device(&scan.target)?;
-            scan_wire(scan.target.kind,&params).validate_unit(scan.target.unit_id).map_err(|e|e.to_string())?;
+            scan.target.definition("Register Scanner").map_err(|e|e.to_string())?;
             if scan.start > scan.end {
                 return Err("register scan start must not exceed end".into());
             }
@@ -915,23 +874,18 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             }
             .ok_or_else(|| "invalid IP range (max 65536 addresses)".to_string())?;
             let ips = policy.filter_range(ips)?;
-            // Unit 255 is legal only for MBAP framing (including TLS).
-            let transport = match kind {
-                super::types::IpTransportKind::Tcp => crate::modbus::common::TransportKind::Tcp,
-                super::types::IpTransportKind::Udp => crate::modbus::common::TransportKind::Udp,
+            let protocol = match kind {
+                super::types::IpTransportKind::Tcp => NetworkProtocol::tcp(params.tcp_framing,params.tls.clone()).map_err(|e|e.to_string())?,
+                super::types::IpTransportKind::Udp => if params.udp_mbap { NetworkProtocol::UdpMbap } else { NetworkProtocol::UdpRtu },
             };
-            let unit_ids = if scan_wire(transport,&params)==crate::communication::contract::WireFormat::Mbap {
-                vec![1,255]
-            } else { vec![1] };
-            Ok(Box::new(IpRangeStrategy::new(kind, port, unit_ids, ips, params)))
+            let connection = ConnectionConfig::network(NetworkEndpoint{host:ips[0].to_string(),port:Some(port)},protocol,DEFAULT_TCP_CONNECT_TIMEOUT_MS);
+            connection.definition("IP Scanner").map_err(|e|e.to_string())?;
+            let unit_ids = if connection.wire()==WireFormat::Mbap { vec![1,255] } else { vec![1] };
+            Ok(Box::new(IpRangeStrategy::new(connection, unit_ids, ips, params)))
         }
         ScanTarget::SingleDevice { target, register_plan } => {
             policy.check_device(&target)?;
-            scan_wire(target.kind,&params).validate_unit(target.unit_id).map_err(|e|e.to_string())?;
-            if matches!(target.kind, crate::modbus::common::TransportKind::Rtu |
-                crate::modbus::common::TransportKind::Ascii) && target.serial.is_none() {
-                return Err("serial params required for RTU/ASCII".into());
-            }
+            target.definition("Single Device").map_err(|e|e.to_string())?;
             let mut params = params;
             params.register_plan = register_plan;
             Ok(Box::new(SingleDeviceStrategy { target, params, fc_pos: 0 }))
@@ -999,7 +953,7 @@ mod reliability_tests {
         let mut targets = Vec::new();
         while let Some(item) = strategy.next_item() {
             if let WorkItem::Probe { target, .. } = item {
-                targets.push(target.endpoint);
+                targets.push(target.endpoint().to_owned());
             }
         }
         assert_eq!(targets.len(), 4); // 2 non-excluded IPs × 2 gateway unit ids
@@ -1018,11 +972,7 @@ mod reliability_tests {
 
     #[test]
     fn full_register_address_space_does_not_overflow() {
-        let target = DeviceTarget {
-            kind: crate::modbus::common::TransportKind::Tcp,
-            endpoint: "127.0.0.1".into(), port: Some(502),
-            unit_id: 1, serial: None, serial_mode: None,
-        };
+        let target = DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1);
         let scan = RegisterScanParams {
             target, function: 3, start: 0, end: u16::MAX,
             mode: RegisterScanMode::Balanced, batch: 100,
@@ -1049,14 +999,7 @@ mod reliability_tests {
 
     #[test]
     fn single_device_tcp_needs_no_serial_configuration() {
-        let target = DeviceTarget {
-            kind: crate::modbus::common::TransportKind::Tcp,
-            endpoint: "192.168.0.10".into(),
-            port: Some(502),
-            unit_id: 1,
-            serial: None,
-            serial_mode: None,
-        };
+        let target = DeviceTarget::tcp_mbap("192.168.0.10".into(),Some(502),1);
         let mut strategy = build_strategy(
             ScanTarget::SingleDevice { target, register_plan: Vec::new() },
             ScanParams {
@@ -1069,14 +1012,7 @@ mod reliability_tests {
 
     #[test]
     fn register_scan_rejects_write_functions_and_broadcast_discovery() {
-        let target = DeviceTarget {
-            kind: crate::modbus::common::TransportKind::Tcp,
-            endpoint: "127.0.0.1".into(),
-            port: Some(502),
-            unit_id: 1,
-            serial: None,
-            serial_mode: None,
-        };
+        let target = DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1);
         let scan = RegisterScanParams {
             target, function: 0x10, start: 0, end: 10,
             mode: RegisterScanMode::Balanced, batch: 0,
@@ -1116,7 +1052,8 @@ mod wire_policy_tests {
             while let Some(item)=strategy.next_item(){if let WorkItem::Probe{target,..}=item{units.push(target.unit_id);}}
             assert_eq!(units,if mbap{vec![1,255]}else{vec![1]});
             for unit_id in [0,247,248,255]{
-                let target=DeviceTarget{kind:transport,endpoint:"127.0.0.1".into(),port:Some(502),unit_id,serial:None,serial_mode:None};
+                let protocol=match kind{IpTransportKind::Tcp=>NetworkProtocol::tcp(tcp,None).unwrap(),IpTransportKind::Udp=>if udp_mbap{NetworkProtocol::UdpMbap}else{NetworkProtocol::UdpRtu}};
+                let target=DeviceTarget{connection:ConnectionConfig::network(NetworkEndpoint{host:"127.0.0.1".into(),port:Some(502)},protocol,2000),unit_id};
                 assert_eq!(build_strategy(ScanTarget::SingleDevice{target,register_plan:vec![]},params.clone()).is_ok(),unit_id!=0&&(mbap||unit_id<=247));
             }
         }

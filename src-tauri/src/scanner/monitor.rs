@@ -7,11 +7,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 use crate::communication::service::{CommunicationService,ProtocolRequest,framing};
-use crate::communication::configuration::{network_definition,serial_definition,NetworkProtocol};
 use crate::transport::connection::{ConnectionLease,ConnectionDefinition,Priority};
 use tokio::sync::{mpsc, Mutex};
 
-use crate::modbus::common::TransportKind;
 use crate::modbus::frame::request;
 use crate::transport::TransportError;
 use crate::transport::timing::{micros, TransactionTiming};
@@ -25,21 +23,8 @@ use super::types::{
     now_ms, DataQuality, DeviceTarget, MonitorUpdate, MonitorValueState, MonitorWatch, register_width,
 };
 
-// Legacy DeviceTarget defaults remain until C.3.1 IPC propagation is complete.
 fn monitor_definition(target:&DeviceTarget)->Result<ConnectionDefinition,TransportError>{
-    match target.kind {
-        TransportKind::Rtu|TransportKind::Ascii=>{
-            use crate::modbus::common::SerialMode;
-            let mode=if target.kind==TransportKind::Ascii{SerialMode::Ascii}else{SerialMode::Rtu};
-            if target.serial_mode.is_some_and(|value|value!=mode){
-                return Err(TransportError::Other("serial framing mismatch".into()));
-            }
-            let port=target.serial.as_ref().ok_or_else(||TransportError::Other("serial params required".into()))?;
-            Ok(serial_definition("Monitor",port,mode))
-        },
-        TransportKind::Tcp=>network_definition("Monitor",&target.endpoint,target.port,NetworkProtocol::TcpMbap,None),
-        TransportKind::Udp=>network_definition("Monitor",&target.endpoint,target.port,NetworkProtocol::UdpRtu,None),
-    }
+    target.definition("Monitor")
 }
 
 /// Control messages for the monitor task.
@@ -94,7 +79,7 @@ impl MonitorHandle {
             let space = super::types::AddressSpace::from_read_function(watch.function)?;
             super::types::RegisterSpan {
                 start: super::types::RegisterKey {
-                    device_key: watch.target.endpoint.clone(), address_space: space, address: watch.address,
+                    device_key: watch.target.endpoint().to_owned(), address_space: space, address: watch.address,
                 },
                 quantity: watch.quantity,
             }.validate()?;

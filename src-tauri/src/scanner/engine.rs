@@ -23,11 +23,10 @@ use crate::modbus::common::{ModbusError, SerialMode, TransportKind};
 use crate::modbus::common::UnitId;
 use crate::communication::contract::WireFormat;
 use crate::modbus::frame::{
-    parse_device_identification, parse_tcp_response, read_device_identification,
-    validate_response_function, Pdu,
+    parse_device_identification, read_device_identification, Pdu,
 };
 use crate::transport::tcp::TcpFraming;
-use crate::communication::configuration::{network_definition, NetworkProtocol};
+
 use crate::transport::tls::TlsParams;
 use crate::transport::TransportError;
 
@@ -114,20 +113,16 @@ impl Drop for ScanNetwork {
     }
 }
 
-fn scanner_network_definition(engine:&EngineParams,target:&DeviceTarget)->Result<ConnectionDefinition,TransportError>{
-    let protocol=match target.kind{
-        TransportKind::Tcp=>NetworkProtocol::tcp(engine.tcp_framing,engine.tls.clone())?,
-        TransportKind::Udp=>if engine.udp_mbap{NetworkProtocol::UdpMbap}else{NetworkProtocol::UdpRtu},
-        _=>return Err(TransportError::Other("network target required".into())),
-    };
-    network_definition("Network Scanner",&target.endpoint,target.port,protocol,None)
+fn scanner_network_definition(target:&DeviceTarget)->Result<ConnectionDefinition,TransportError>{
+    if target.serial().is_some() { return Err(TransportError::Other("network target required".into())); }
+    target.definition("Network Scanner")
 }
 
 /// Preserve the existing scanner traffic/result parser; validation is also
 /// performed inside the worker, before the next operation owns the resource.
 async fn network_transact(engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],adu:&[u8],tx:u16,hint:usize)->(Result<Vec<u8>,TransportError>,bool) {
     let Some(runtime)=engine.network.as_ref() else{return (Err(TransportError::Other("missing scan network runtime".into())),false);};
-    let mut definition=match scanner_network_definition(engine,target){Ok(d)=>d,Err(e)=>return (Err(e),false)};
+    let mut definition=match scanner_network_definition(target){Ok(d)=>d,Err(e)=>return (Err(e),false)};
     if let Err(error)=WireFormat::from_definition(&definition).validate_unit(target.unit_id){return (Err(error),false);}
     definition.id=format!("scan:{:032x}",rand::random::<u128>());
     definition.policy.mode=ConnectionMode::OnDemand;
@@ -141,11 +136,11 @@ async fn network_transact(engine:&EngineParams,target:&DeviceTarget,pdu:&[u8],ad
         let guard=gate.next.lock().await;
         tokio::time::sleep_until(*guard).await;Some(guard)
     }else{None};
-    if target.kind==TransportKind::Tcp{engine.before_ip_connect().await;}
+    if target.kind()==TransportKind::Tcp{engine.before_ip_connect().await;}
     if runtime.scope.is_cancelled(){return (Err(TransportError::Cancelled),false);}
-    let request=pdu.to_vec();let unit=target.unit_id;let kind=target.kind;let validation_engine=engine.clone();
+    let request=pdu.to_vec();let unit=target.unit_id;let kind=target.kind();let wire=target.wire();
     let validator:ResponseValidator=Box::new(move |bytes|{
-        let decoded=verify_adu(kind,unit,request[0],bytes,tx,validation_engine.clone())?;
+        let decoded=wire.verify_response(unit,request[0],bytes,tx).map_err(TransportError::Modbus)?;
         crate::communication::service::verify_payload(&decoded,&request)
     });
     let transaction=TransactionRequest{adu:adu.to_vec(),response_timeout:engine.timeout,expected_hint:hint,priority:Priority::Low};
@@ -429,8 +424,8 @@ impl ScannerHandle {
             _=>None,
         };
         let fixed=match fixed_target{
-            Some(target) if matches!(target.kind,TransportKind::Tcp|TransportKind::Udp)=>{
-                let definition=scanner_network_definition(&engine_params,target).map_err(|e|e.to_string())?;
+            Some(target) if matches!(target.kind(),TransportKind::Tcp|TransportKind::Udp)=>{
+                let definition=scanner_network_definition(target).map_err(|e|e.to_string())?;
                 Some(self.communication.manager.acquire(definition).map_err(|e|e.to_string())?)
             },
             _=>None,
@@ -506,12 +501,7 @@ fn serial_definition(port:&SerialPortParams,mode:SerialMode)->ConnectionDefiniti
     crate::communication::configuration::serial_definition("Serial Scanner",port,mode)
 }
 fn device_serial_definition(target:&DeviceTarget)->Result<Option<ConnectionDefinition>,TransportError>{
-    let mode=match target.kind{TransportKind::Rtu=>SerialMode::Rtu,TransportKind::Ascii=>SerialMode::Ascii,_=>return Ok(None)};
-    if target.serial_mode.is_some_and(|m|m!=mode){
-        return Err(TransportError::Other("serial framing mismatch".into()));
-    }
-    let port=target.serial.as_ref().ok_or_else(||TransportError::Other("serial params required".into()))?;
-    Ok(Some(serial_definition(port,mode)))
+    if target.serial().is_some(){ Ok(Some(target.definition("Serial Scanner")?)) } else { Ok(None) }
 }
 impl ManagedSerial{
     async fn start(manager:&Arc<ConnectionManager>,target:&ScanTarget)->Result<Option<Self>,TransportError>{
@@ -542,9 +532,9 @@ async fn serial_transact(serial:&mut Option<ManagedSerial>,engine:&EngineParams,
         tokio::time::sleep_until(*guard).await;Some(guard)
     }else{None};
     if let ManagedSerial::Exclusive(session)=serial{session.configure(definition).await?;}
-    let request=pdu.to_vec();let unit=target.unit_id;let kind=target.kind;let verification=engine.clone();
+    let request=pdu.to_vec();let unit=target.unit_id;let wire=target.wire();
     let validator:ResponseValidator=Box::new(move |bytes|{
-        let decoded=verify_adu(kind,unit,request[0],bytes,tx,verification.clone())?;
+        let decoded=wire.verify_response(unit,request[0],bytes,tx).map_err(TransportError::Modbus)?;
         crate::communication::service::verify_payload(&decoded,&request)
     });
     let request=TransactionRequest{adu:adu.to_vec(),response_timeout:engine.timeout,expected_hint:hint,priority:Priority::Low};
@@ -705,7 +695,7 @@ async fn engine_task(
 
         match item {
             WorkItem::Probe { target, function, pdu } => {
-                if matches!(target.kind, TransportKind::Tcp | TransportKind::Udp) {
+                if matches!(target.kind(), TransportKind::Tcp | TransportKind::Udp) {
                     while ip_tasks.len() >= ip_concurrency {
                         let finished = tokio::select! {
                             biased;
@@ -972,66 +962,17 @@ fn mbap_frame(unit_id: u8, pdu: &[u8], transaction_id: u16) -> Vec<u8> {
     WireFormat::Mbap.encode(unit_id,pdu,transaction_id)
 }
 
-/// Verify an MBAP response: transaction id, protocol id, length, unit id.
+#[cfg(test)]
 fn verify_mbap(adu: &[u8], expected_unit: u8, expected_tx: u16) -> Result<Pdu, TransportError> {
-    parse_tcp_response(adu, expected_unit, expected_tx).map_err(TransportError::Modbus)
+    crate::modbus::frame::parse_tcp_response(adu, expected_unit, expected_tx).map_err(TransportError::Modbus)
 }
 
-/// Build the wire ADU, honouring the selected TCP/UDP framing.
 pub(crate) fn build_adu(kind: TransportKind, unit_id: u8, pdu: &[u8], engine: EngineParams, tx: u16) -> Vec<u8> {
     WireFormat::from_scan(kind,engine.tcp_framing,engine.udp_mbap).encode(unit_id,pdu,tx)
 }
 
-/// Decode a raw RTU ADU and verify the unit id.
-fn verify_rtu(adu: &[u8], expected_unit: u8) -> Result<Pdu, TransportError> {
-    let frame = crate::modbus::rtu::decode(adu).map_err(TransportError::Modbus)?;
-    if frame.unit_id.0 != expected_unit {
-        return Err(TransportError::Modbus(ModbusError::UnitIdMismatch {
-            expected: expected_unit,
-            actual: frame.unit_id.0,
-        }));
-    }
-    Ok(frame.pdu)
-}
-
-/// Verify a response ADU against the request (including transaction id for MBAP).
-pub(crate) fn verify_adu(
-    kind: TransportKind,
-    expected_unit: u8,
-    expected_fc: u8,
-    adu: &[u8],
-    expected_tx: u16,
-    engine: EngineParams,
-) -> Result<Pdu, TransportError> {
-    let pdu = match kind {
-        TransportKind::Rtu => verify_rtu(adu, expected_unit)?,
-        TransportKind::Ascii => {
-            let f = crate::modbus::ascii::decode(adu).map_err(TransportError::Modbus)?;
-            if f.unit_id.0 != expected_unit {
-                return Err(TransportError::Modbus(ModbusError::UnitIdMismatch {
-                    expected: expected_unit,
-                    actual: f.unit_id.0,
-                }));
-            }
-            f.pdu
-        }
-        TransportKind::Tcp => {
-            if engine.tcp_framing == TcpFraming::Rtu {
-                verify_rtu(adu, expected_unit)?
-            } else {
-                verify_mbap(adu, expected_unit, expected_tx)?
-            }
-        }
-        TransportKind::Udp => {
-            if engine.udp_mbap {
-                verify_mbap(adu, expected_unit, expected_tx)?
-            } else {
-                verify_rtu(adu, expected_unit)?
-            }
-        }
-    };
-
-    validate_response_function(pdu, expected_fc).map_err(TransportError::Modbus)
+pub(crate) fn verify_adu(kind: TransportKind, expected_unit: u8, expected_fc: u8, adu: &[u8], expected_tx: u16, engine: EngineParams) -> Result<Pdu, TransportError> {
+    WireFormat::from_scan(kind,engine.tcp_framing,engine.udp_mbap).verify_response(expected_unit,expected_fc,adu,expected_tx).map_err(TransportError::Modbus)
 }
 
 #[cfg(test)]
@@ -1145,12 +1086,12 @@ async fn execute_probe(
 
     loop {
         let transaction_id = next_transaction_id();
-        let adu = build_adu(target.kind, target.unit_id, pdu, engine.clone(), transaction_id);
+        let adu = target.wire().encode(target.unit_id,pdu,transaction_id);
         let started = Instant::now();
         // P2-04: did the TCP handshake succeed? A connected socket that never
         // speaks Modbus is different from a refused/unreachable endpoint.
         let mut tcp_connected = false;
-        let res: Result<Vec<u8>, TransportError> = match target.kind {
+        let res: Result<Vec<u8>, TransportError> = match target.kind() {
             TransportKind::Rtu | TransportKind::Ascii => serial_transact(serial_transport,&engine,target,pdu,&adu,transaction_id,8).await,
             TransportKind::Tcp | TransportKind::Udp => {
                 let (result,connected)=network_transact(&engine,target,pdu,&adu,transaction_id,8).await;
@@ -1162,10 +1103,7 @@ async fn execute_probe(
         // a successful Modbus transaction: malformed PDU/counts must be marked
         // "invalid" in the traffic log as well as in discovery statistics.
         let verified = res.as_ref().ok().map(|reply| {
-            verify_adu(
-                target.kind, target.unit_id, function,
-                reply, transaction_id, engine.clone(),
-            ).and_then(|p| {
+            target.wire().verify_response(target.unit_id,function,reply,transaction_id).map_err(TransportError::Modbus).and_then(|p| {
                 crate::communication::service::verify_payload(&p,pdu)?;
                 Ok(super::strategies::classify_response(
                     function, &p.to_bytes(), started.elapsed().as_micros(),
@@ -1211,7 +1149,7 @@ async fn execute_probe(
                             );
                         } else {
                             // Connected, answered, but not valid Modbus data.
-                            let class = if target.kind == TransportKind::Tcp {
+                            let class = if target.kind() == TransportKind::Tcp {
                                 IpTargetClass::PortOpenNoModbus
                             } else {
                                 IpTargetClass::Timeout
@@ -1221,9 +1159,9 @@ async fn execute_probe(
 
                         let key = format!(
                             "{}:{}:{}",
-                            kind_short(target.kind),
-                            target.endpoint,
-                            target.port.map(|p| p.to_string()).unwrap_or_default()
+                            kind_short(target.kind()),
+                            target.endpoint(),
+                            target.port().map(|p| p.to_string()).unwrap_or_default()
                         );
                         let key = format!("{key}:{}", target.unit_id);
 
@@ -1281,7 +1219,7 @@ async fn execute_probe(
                         };
                     }
                     Err(e) => {
-                        let class = if target.kind == TransportKind::Tcp {
+                        let class = if target.kind() == TransportKind::Tcp {
                             IpTargetClass::PortOpenNoModbus
                         } else {
                             IpTargetClass::Timeout
@@ -1293,7 +1231,7 @@ async fn execute_probe(
             }
             Err(e) => {
                 let timed_out = matches!(e, TransportError::Timeout(_));
-                let class = if target.kind == TransportKind::Tcp {
+                let class = if target.kind() == TransportKind::Tcp {
                     if tcp_connected {
                         IpTargetClass::PortOpenNoModbus
                     } else {
@@ -1324,9 +1262,9 @@ async fn execute_probe(
     }
     let key = format!(
         "{}:{}:{}:{}",
-        kind_short(target.kind),
-        target.endpoint,
-        target.port.map(|p| p.to_string()).unwrap_or_default(),
+        kind_short(target.kind()),
+        target.endpoint(),
+        target.port().map(|p| p.to_string()).unwrap_or_default(),
         target.unit_id
     );
     let result = match &last_err {
@@ -1384,10 +1322,10 @@ async fn execute_register_read(
     engine: EngineParams,
 ) -> RegisterReadOutcome {
     let transaction_id = next_transaction_id();
-    let adu = build_adu(target.kind, target.unit_id, pdu, engine.clone(), transaction_id);
+    let adu = target.wire().encode(target.unit_id,pdu,transaction_id);
     let started = Instant::now();
 
-    let res: Result<Vec<u8>, TransportError> = match target.kind {
+    let res: Result<Vec<u8>, TransportError> = match target.kind() {
         TransportKind::Rtu | TransportKind::Ascii => serial_transact(serial_transport,&engine,target,pdu,&adu,transaction_id,8).await,
         TransportKind::Tcp | TransportKind::Udp => network_transact(&engine,target,pdu,&adu,transaction_id,8).await.0,
     };
@@ -1396,10 +1334,7 @@ async fn execute_register_read(
     // with valid MBAP but a wrong byte count must not be displayed as "ok".
     let verified: Option<Result<Result<Vec<u16>, u8>, TransportError>> =
         res.as_ref().ok().map(|reply| {
-            verify_adu(
-                target.kind, target.unit_id, function,
-                reply, transaction_id, engine.clone(),
-            ).and_then(|pdu| match pdu {
+            target.wire().verify_response(target.unit_id,function,reply,transaction_id).map_err(TransportError::Modbus).and_then(|pdu| match pdu {
                 Pdu::Response { data, .. } => {
                     crate::modbus::frame::response::parse_read_values(
                         function, &data, quantity,
@@ -1451,9 +1386,9 @@ async fn execute_register_read(
         Ok(Ok(values)) => {
             let key = format!(
                 "{}:{}:{}",
-                kind_short(target.kind),
-                target.endpoint,
-                target.port.map(|p| p.to_string()).unwrap_or_default()
+                kind_short(target.kind()),
+                target.endpoint(),
+                target.port().map(|p| p.to_string()).unwrap_or_default()
             );
             let key = format!("{key}:{}", target.unit_id);
 
@@ -1536,17 +1471,17 @@ fn note_ip_status(
     exception: bool,
     timed_out: bool,
 ) {
-    if !matches!(target.kind, TransportKind::Tcp | TransportKind::Udp) {
+    if !matches!(target.kind(), TransportKind::Tcp | TransportKind::Udp) {
         return;
     }
-    let port = target.port.unwrap_or(502);
+    let port = target.port().unwrap_or(502);
     let (changed, snapshot) = {
         let mut r = results.write();
-        let idx = match r.ip_targets.iter().position(|s| s.endpoint == target.endpoint && s.port == port) {
+        let idx = match r.ip_targets.iter().position(|s| s.endpoint == target.endpoint() && s.port == port) {
             Some(i) => i,
             None => {
                 r.ip_targets.push(IpTargetStatus {
-                    endpoint: target.endpoint.clone(),
+                    endpoint: target.endpoint().to_owned(),
                     port,
                     class: IpTargetClass::Unknown,
                     unit_ids_probed: Vec::new(),
@@ -1599,20 +1534,14 @@ async fn identify_device(
         return;
     }
     let transaction_id = next_transaction_id();
-    let adu = build_adu(
-        target.kind,
-        target.unit_id,
-        &read_device_identification(1, 0),
-        engine.clone(),
-        transaction_id,
-    );
+    let adu = target.wire().encode(target.unit_id,&read_device_identification(1,0),transaction_id);
     let started = Instant::now();
-    let res: Result<Vec<u8>, TransportError> = match target.kind {
+    let res: Result<Vec<u8>, TransportError> = match target.kind() {
         TransportKind::Rtu | TransportKind::Ascii => serial_transact(serial_transport,&engine,target,&read_device_identification(1,0),&adu,transaction_id,32).await,
         TransportKind::Tcp | TransportKind::Udp => network_transact(&engine,target,&read_device_identification(1,0),&adu,transaction_id,32).await.0,
     };
     let tx_status = match &res {
-        Ok(bytes) => match verify_adu(target.kind,target.unit_id,0x2b,bytes,transaction_id,engine.clone()){
+        Ok(bytes) => match target.wire().verify_response(target.unit_id,0x2b,bytes,transaction_id).map_err(TransportError::Modbus){
             Ok(p) if p.is_exception()=>"exception",
             Ok(p) if crate::communication::service::verify_payload(&p,&read_device_identification(1,0)).is_ok()=>"ok",
             _=>"invalid",
@@ -1634,7 +1563,7 @@ async fn identify_device(
         Ok(r) => r,
         Err(_) => return,
     };
-    let pdu = match verify_adu(target.kind, target.unit_id, 0x2B, &resp, transaction_id, engine.clone()) {
+    let pdu = match target.wire().verify_response(target.unit_id,0x2B,&resp,transaction_id).map_err(TransportError::Modbus) {
         Ok(p) if !p.is_exception() => p,
         _ => return,
     };
@@ -1682,8 +1611,8 @@ fn log_traffic(
     let record = TrafficRecord {
         id: 0,
         timestamp_ms: now_ms(),
-        kind: target.kind,
-        endpoint: target.endpoint.clone(),
+        kind: target.kind(),
+        endpoint: target.endpoint().to_owned(),
         unit_id: target.unit_id,
         function,
         tx_hex: hex::encode(tx),

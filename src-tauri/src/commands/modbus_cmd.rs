@@ -11,32 +11,22 @@ use crate::transport::connection::{ConnectionManager,ConnectionDefinition,Connec
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::modbus::common::{ModbusError, SerialMode, TransportKind, UnitId};
+use crate::modbus::common::{ModbusError, UnitId};
+#[cfg(test)]
+use crate::modbus::common::{SerialMode, TransportKind};
 use crate::modbus::decode::{
     decode, interpret_all, DecodeResult, DecodeSpec, DecodedValue,
 };
 use crate::modbus::frame::{
-    parse_tcp_response, request, response, validate_response_function, Pdu,
+    request, response, Pdu,
 };
-use crate::communication::configuration::{network_definition,serial_definition,NetworkProtocol};
 use crate::communication::service::{CommunicationService,ProtocolRequest};
 use crate::communication::contract::WireFormat;
 use crate::transport::TransportError;
 
 use crate::state::AppState;
 
-/// Manual command target (one device).
-#[derive(Debug, Clone, Deserialize, TS)]
-pub struct ManualTarget {
-    pub kind: TransportKind,
-    /// Serial: port name; TCP/UDP: host.
-    pub endpoint: String,
-    pub port: Option<u16>,
-    pub unit_id: u8,
-    /// Serial params (required for RTU/ASCII).
-    pub serial: Option<crate::scanner::types::SerialPortParams>,
-    pub serial_mode: Option<SerialMode>,
-}
+use crate::scanner::types::DeviceTarget;
 
 /// Manual command timing.
 #[derive(Debug, Clone, Deserialize, TS)]
@@ -52,7 +42,7 @@ fn default_retries() -> u32 {
 /// Read request: one function code, address, quantity.
 #[derive(Debug, Clone, Deserialize, TS)]
 pub struct ReadRequest {
-    pub target: ManualTarget,
+    pub target: DeviceTarget,
     /// Function code: 0x01..=0x04.
     pub function: u8,
     pub start_address: u16,
@@ -63,7 +53,7 @@ pub struct ReadRequest {
 /// Write request.
 #[derive(Debug, Clone, Deserialize, TS)]
 pub struct WriteRequest {
-    pub target: ManualTarget,
+    pub target: DeviceTarget,
     pub function: u8,
     pub start_address: u16,
     /// Values to write (registers) or one value (coil: 0/1).
@@ -77,7 +67,7 @@ pub struct WriteRequest {
 /// Raw frame request: full ADU bytes (hex) sent as is.
 #[derive(Debug, Clone, Deserialize, TS)]
 pub struct RawFrameRequest {
-    pub target: ManualTarget,
+    pub target: DeviceTarget,
     /// Hex string of the raw ADU (without CRC for RTU — computed automatically;
     /// with MBAP for TCP).
     pub adu_hex: String,
@@ -106,6 +96,7 @@ pub struct ManualResponse {
     pub rtt_us: Option<u128>,
 }
 
+#[cfg(test)]
 fn build_adu(kind: TransportKind, unit_id: u8, pdu: &[u8]) -> Vec<u8> {
     WireFormat::from_scan(kind,crate::transport::tcp::TcpFraming::Mbap,false).encode(unit_id,pdu,0)
 }
@@ -159,17 +150,8 @@ fn verify_write_ack(response: &Pdu, request: &[u8]) -> Result<(), ModbusError> {
     Ok(())
 }
 
-fn manual_definition(target:&ManualTarget)->Result<ConnectionDefinition,TransportError>{
-    let mut definition=match target.kind{
-        TransportKind::Rtu|TransportKind::Ascii=>{
-            let sp=target.serial.as_ref().ok_or_else(||TransportError::Other("serial params required".into()))?;
-            let mode=if target.kind==TransportKind::Ascii{SerialMode::Ascii}else{SerialMode::Rtu};
-            if target.serial_mode.is_some_and(|m|m!=mode){return Err(TransportError::Other("serial mode does not match transport kind".into()));}
-            serial_definition("Manual",sp,mode)
-        },
-        TransportKind::Tcp=>network_definition("Manual",&target.endpoint,target.port,NetworkProtocol::TcpMbap,None)?,
-        TransportKind::Udp=>network_definition("Manual",&target.endpoint,target.port,NetworkProtocol::UdpRtu,None)?,
-    };
+fn manual_definition(target:&DeviceTarget)->Result<ConnectionDefinition,TransportError>{
+    let mut definition=target.definition("Manual")?;
     definition.id=format!("manual:{:032x}",rand::random::<u128>());
     Ok(definition)
 }
@@ -220,12 +202,12 @@ async fn manual_transact(
 }
 
 trait HasTarget {
-    fn target(&self) -> &ManualTarget;
+    fn target(&self) -> &DeviceTarget;
     fn timing(&self) -> Option<&ManualTiming>;
 }
 
 impl HasTarget for ReadRequest {
-    fn target(&self) -> &ManualTarget {
+    fn target(&self) -> &DeviceTarget {
         &self.target
     }
     fn timing(&self) -> Option<&ManualTiming> {
@@ -234,7 +216,7 @@ impl HasTarget for ReadRequest {
 }
 
 impl HasTarget for WriteRequest {
-    fn target(&self) -> &ManualTarget {
+    fn target(&self) -> &DeviceTarget {
         &self.target
     }
     fn timing(&self) -> Option<&ManualTiming> {
@@ -243,7 +225,7 @@ impl HasTarget for WriteRequest {
 }
 
 impl HasTarget for RawFrameRequest {
-    fn target(&self) -> &ManualTarget {
+    fn target(&self) -> &DeviceTarget {
         &self.target
     }
     fn timing(&self) -> Option<&ManualTiming> {
@@ -251,48 +233,8 @@ impl HasTarget for RawFrameRequest {
     }
 }
 
-fn verify_and_parse(
-    kind: TransportKind,
-    unit_id: u8,
-    expected_fc: u8,
-    resp: &[u8],
-    expected_tx:u16,
-) -> Result<Pdu, ModbusError> {
-    let pdu = match kind {
-        TransportKind::Rtu => {
-            let f = crate::modbus::rtu::decode(resp)?;
-            if f.unit_id.0 != unit_id {
-                return Err(ModbusError::UnitIdMismatch {
-                    expected: unit_id,
-                    actual: f.unit_id.0,
-                });
-            }
-            f.pdu
-        }
-        TransportKind::Ascii => {
-            let f = crate::modbus::ascii::decode(resp)?;
-            if f.unit_id.0 != unit_id {
-                return Err(ModbusError::UnitIdMismatch {
-                    expected: unit_id,
-                    actual: f.unit_id.0,
-                });
-            }
-            f.pdu
-        }
-        TransportKind::Tcp => parse_tcp_response(resp, unit_id, expected_tx)?,
-        TransportKind::Udp => {
-            let f = crate::modbus::rtu::decode(resp)?;
-            if f.unit_id.0 != unit_id {
-                return Err(ModbusError::UnitIdMismatch {
-                    expected: unit_id,
-                    actual: f.unit_id.0,
-                });
-            }
-            f.pdu
-        }
-    };
-
-    validate_response_function(pdu, expected_fc)
+fn verify_and_parse(wire: WireFormat, unit_id: u8, expected_fc: u8, resp: &[u8], expected_tx:u16) -> Result<Pdu, ModbusError> {
+    wire.verify_response(unit_id,expected_fc,resp,expected_tx)
 }
 
 /// All interpretations and float hints for 1–2 selected raw registers (P3-01/02).
@@ -348,14 +290,15 @@ pub async fn read_registers(
         0x04 => request::read_input_registers(req.start_address, req.quantity),
         other => return Err(format!("unsupported read function {other:#04x}")),
     };
-    let adu = build_adu(req.target.kind, req.target.unit_id, &pdu);
+    let wire = req.target.wire();
+    let adu = Vec::new(); // CommunicationService encodes structured attempts.
 
     let data_bytes=if matches!(expected_fc,1|2){usize::from(req.quantity).div_ceil(8)}else{usize::from(req.quantity)*2};
     // Maximum legal read data is 250 bytes. Include framing overhead,
     // not two bytes per bit (which exceeded the manager hint bound).
-    let hint=if req.target.kind==TransportKind::Ascii{2*(3+data_bytes)+3}else{9+data_bytes};
+    let hint=if wire==WireFormat::Ascii{2*(3+data_bytes)+3}else{9+data_bytes};
     match manual_transact(manager, &req, adu, hint, ManualRetryPolicy::ReadOnly, Some(&pdu)).await {
-        Ok((resp, rtt, tx)) => match verify_and_parse(req.target.kind, req.target.unit_id, expected_fc, &resp, tx) {
+        Ok((resp, rtt, tx)) => match verify_and_parse(wire, req.target.unit_id, expected_fc, &resp, tx) {
             Ok(p) if p.is_exception() => {
                 if let Pdu::Exception { code, .. } = p {
                     Ok(ManualResponse {
@@ -446,10 +389,11 @@ pub async fn write_registers(
         0x10 => request::write_multiple_registers(req.start_address, &req.values),
         other => return Err(format!("unsupported write function {other:#04x}")),
     };
-    let adu = build_adu(req.target.kind, req.target.unit_id, &pdu);
+    let wire = req.target.wire();
+    let adu = Vec::new(); // CommunicationService encodes structured attempts.
 
     match manual_transact(manager, &req, adu, 8, ManualRetryPolicy::SingleShot, Some(&pdu)).await {
-        Ok((resp, rtt, tx)) => match verify_and_parse(req.target.kind, req.target.unit_id, expected_fc, &resp, tx) {
+        Ok((resp, rtt, tx)) => match verify_and_parse(wire, req.target.unit_id, expected_fc, &resp, tx) {
             Ok(p) if p.is_exception() => {
                 if let Pdu::Exception { code, .. } = p {
                     Ok(ManualResponse {
@@ -514,7 +458,7 @@ pub async fn send_raw_frame(
     }
     let bytes = hex::decode(req.adu_hex.trim().replace(' ', ""))
         .map_err(|e| format!("bad hex: {e}"))?;
-    let wire=WireFormat::from_definition(&manual_definition(&req.target).map_err(|e|e.to_string())?);
+    let wire=req.target.wire();
     let adu=wire.prepare_raw(req.target.unit_id,req.is_full_adu,&bytes,crate::scanner::engine::next_transaction_id())?;
 
     match manual_transact(manager, &req, adu, 8, ManualRetryPolicy::SingleShot, None).await {
@@ -550,7 +494,7 @@ mod reliability_tests {
     fn manual_tcp_response_exposes_register_data() {
         // Tx=0, protocol=0, length=5 (UnitId+FC+byteCount+2 data bytes).
         let adu = [0, 0, 0, 0, 0, 5, 1, 3, 2, 0x12, 0x34];
-        let response = verify_and_parse(TransportKind::Tcp, 1, 0x03, &adu, 0).unwrap();
+        let response = verify_and_parse(WireFormat::Mbap, 1, 0x03, &adu, 0).unwrap();
         match response {
             Pdu::Response { function, data } => {
                 assert_eq!(function, 0x03);
@@ -567,12 +511,12 @@ mod reliability_tests {
             let mut broken = good;
             broken[position] = value;
             assert!(
-                verify_and_parse(TransportKind::Tcp, 1, 3, &broken, 0).is_err(),
+                verify_and_parse(WireFormat::Mbap, 1, 3, &broken, 0).is_err(),
                 "manual TCP accepted malformed MBAP/PDU at offset {position}"
             );
         }
         let short_register_data = [0, 0, 0, 0, 0, 4, 1, 3, 2, 0x12];
-        let p = verify_and_parse(TransportKind::Tcp, 1, 3, &short_register_data, 0)
+        let p = verify_and_parse(WireFormat::Mbap, 1, 3, &short_register_data, 0)
             .expect("MBAP alone cannot determine the requested register count");
         match p {
             Pdu::Response { data, .. } => assert!(
@@ -581,7 +525,7 @@ mod reliability_tests {
             _ => panic!("expected raw read response"),
         }
         let wrong_exception = [0, 0, 0, 0, 0, 3, 1, 0x84, 2];
-        assert!(verify_and_parse(TransportKind::Tcp, 1, 3, &wrong_exception, 0).is_err());
+        assert!(verify_and_parse(WireFormat::Mbap, 1, 3, &wrong_exception, 0).is_err());
     }
 
     #[test]
@@ -620,15 +564,8 @@ mod write_safety_tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
-    fn tcp_target(port: u16) -> ManualTarget {
-        ManualTarget {
-            kind: TransportKind::Tcp,
-            endpoint: "127.0.0.1".into(),
-            port: Some(port),
-            unit_id: 1,
-            serial: None,
-            serial_mode: None,
-        }
+    fn tcp_target(port: u16) -> DeviceTarget {
+        DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1)
     }
 
     #[test]
@@ -808,7 +745,7 @@ mod write_safety_tests {
         let (response, _, tx) = manual_transact(
             Arc::new(ConnectionManager::new()), &request, frame, 8, ManualRetryPolicy::ReadOnly, Some(&[3,0,0,0,1]),
         ).await.expect("read-only retry succeeded");
-        let decoded = verify_and_parse(TransportKind::Tcp, 1, 3, &response, tx).unwrap();
+        let decoded = verify_and_parse(WireFormat::Mbap, 1, 3, &response, tx).unwrap();
         match decoded {
             Pdu::Response { data, .. } => {
                 assert_eq!(response::parse_registers(&data).unwrap(), [42]);
@@ -830,8 +767,7 @@ mod managed_manual_tests{
         let manager=Arc::new(ConnectionManager::new());
         let port=if cfg!(windows){"COM99"}else{"/dev/modbus-test-owned"};
         let lease=manager.lease_serial(port).unwrap();
-        let req=ReadRequest{target:ManualTarget{kind:TransportKind::Rtu,endpoint:port.into(),port:None,unit_id:1,
-            serial:Some(crate::scanner::types::SerialPortParams{port_name:port.into(),baud_rate:9600,data_bits:DataBitsSerde::Eight,parity:ParitySerde::None,stop_bits:StopBitsSerde::One}),serial_mode:Some(SerialMode::Rtu)},
+        let req=ReadRequest{target:DeviceTarget::serial_target(crate::scanner::types::SerialPortParams{port_name:port.into(),baud_rate:9600,data_bits:DataBitsSerde::Eight,parity:ParitySerde::None,stop_bits:StopBitsSerde::One},SerialMode::Rtu,1),
             function:3,start_address:0,quantity:1,timing:None};
         let pdu=request::read_holding_registers(0,1);
         let adu=build_adu(TransportKind::Rtu,1,&pdu);
@@ -853,10 +789,10 @@ mod managed_manual_tests{
             socket.write_all(&adu).await.unwrap();
         });
         let manager=Arc::new(ConnectionManager::new());
-        let req=WriteRequest{target:ManualTarget{kind:TransportKind::Tcp,endpoint:"127.0.0.1".into(),port:Some(port),unit_id:1,serial:None,serial_mode:None},function:6,start_address:1,values:vec![42],confirm_write:true,timing:Some(ManualTiming{timeout_ms:500,retries:5})};
+        let req=WriteRequest{target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1),function:6,start_address:1,values:vec![42],confirm_write:true,timing:Some(ManualTiming{timeout_ms:500,retries:5})};
         let pdu=request::write_single_register(1,42);
         let (bytes,_,tx)=manual_transact(manager.clone(),&req,build_adu(TransportKind::Tcp,1,&pdu),8,ManualRetryPolicy::SingleShot,Some(&pdu)).await.unwrap();
-        let parsed=verify_and_parse(TransportKind::Tcp,1,6,&bytes,tx).unwrap();
+        let parsed=verify_and_parse(WireFormat::Mbap,1,6,&bytes,tx).unwrap();
         assert!(verify_write_ack(&parsed,&pdu).is_err());
         assert_eq!(manager.snapshot().len(),1);
         manager.shutdown().await.unwrap();
@@ -874,10 +810,10 @@ mod managed_manual_tests{
             socket.write_all(&reply).await.unwrap();
         });
         let manager=Arc::new(ConnectionManager::new());
-        let req=ReadRequest{target:ManualTarget{kind:TransportKind::Tcp,endpoint:"127.0.0.1".into(),port:Some(port),unit_id:1,serial:None,serial_mode:None},function:1,start_address:0,quantity:2000,timing:Some(ManualTiming{timeout_ms:500,retries:0})};
+        let req=ReadRequest{target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(port),1),function:1,start_address:0,quantity:2000,timing:Some(ManualTiming{timeout_ms:500,retries:0})};
         let pdu=request::read_coils(0,2000);
         let (bytes,_,tx)=manual_transact(manager.clone(),&req,build_adu(TransportKind::Tcp,1,&pdu),259,ManualRetryPolicy::ReadOnly,Some(&pdu)).await.unwrap();
-        let Pdu::Response{data,..}=verify_and_parse(TransportKind::Tcp,1,1,&bytes,tx).unwrap()else{panic!("expected coil data")};
+        let Pdu::Response{data,..}=verify_and_parse(WireFormat::Mbap,1,1,&bytes,tx).unwrap()else{panic!("expected coil data")};
         assert_eq!(response::parse_read_values(1,&data,2000).unwrap(),vec![1;2000]);
         assert_eq!(manager.snapshot().len(),1);
         manager.shutdown().await.unwrap();
