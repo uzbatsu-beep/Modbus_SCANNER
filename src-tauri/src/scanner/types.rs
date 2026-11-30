@@ -166,6 +166,8 @@ pub struct DeviceTarget {
     pub unit_id: u8,
 }
 impl DeviceTarget {
+    /// Versioned canonical device identity; independent of connection/request timing.
+    pub fn device_key(&self) -> String { format!("{}:{}", self.connection.access_key(), self.unit_id) }
     pub fn kind(&self) -> TransportKind { self.connection.kind() }
     pub fn wire(&self) -> WireFormat { self.connection.wire() }
     pub fn endpoint(&self) -> &str { self.connection.endpoint() }

@@ -234,6 +234,53 @@ fn validate_tls(tls: &TlsParams) -> TransportResult<()> {
 }
 
 impl ConnectionConfig {
+    /// Stable protocol label, also used in device and diagnostics identities.
+    pub fn mode_name(&self) -> &'static str {
+        match self {
+            Self::SerialRtu { .. } => "serial_rtu",
+            Self::SerialAscii { .. } => "serial_ascii",
+            Self::TcpMbap { .. } => "tcp_mbap",
+            Self::TcpRtu { .. } => "tcp_rtu",
+            Self::TcpTls { .. } => "tcp_tls",
+            Self::UdpMbap { .. } => "udp_mbap",
+            Self::UdpRtu { .. } => "udp_rtu",
+        }
+    }
+
+    /// Stable, offline access identity (not a resource/worker key).
+    /// No timing, Unit ID, key contents, certificate I/O or DNS resolution.
+    /// A configured TLS path pair is fingerprinted, never printed in the key.
+    pub fn access_key(&self) -> String {
+        use sha2::{Digest, Sha256};
+        use serde_json::json;
+        let mode = self.mode_name();
+        let access = match self {
+            Self::SerialRtu { serial } | Self::SerialAscii { serial } => {
+                // Normalize Windows COM aliases independently of the build OS;
+                // preserve other path spelling (no filesystem canonicalization).
+                let uppercase = serial.port_name.to_ascii_uppercase();
+                let name = uppercase.strip_prefix(r"\\.\").unwrap_or(&uppercase);
+                let port = name.strip_prefix("COM")
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .filter(|n| *n > 0)
+                    .map(|n| format!("COM{n}"))
+                    .unwrap_or_else(|| serial.port_name.clone());
+                json!([mode, port, serial.baud_rate, serial.data_bits, serial.parity, serial.stop_bits])
+            }
+            Self::TcpTls { endpoint, tls, .. } => {
+                json!([mode, endpoint.host.to_ascii_lowercase(), self.port(),
+                    tls.client_cert.as_ref().map(|p|p.to_string_lossy()),
+                    tls.client_key.as_ref().map(|p|p.to_string_lossy())])
+            }
+            Self::TcpMbap { endpoint, .. } | Self::TcpRtu { endpoint, .. }
+            | Self::UdpMbap { endpoint } | Self::UdpRtu { endpoint } => {
+                json!([mode, endpoint.host.to_ascii_lowercase(), self.port()])
+            }
+        };
+        let fingerprint = hex::encode(Sha256::digest(access.to_string().as_bytes()));
+        format!("dev3:{mode}:{fingerprint}")
+    }
+
     pub fn kind(&self) -> TransportKind {
         match self {
             Self::SerialRtu { .. } => TransportKind::Rtu,
@@ -481,5 +528,43 @@ mod response_policy_tests {
             assert!(wire.verify_response(7,4,&adu,19).is_err());
             if wire==WireFormat::Mbap { assert!(wire.verify_response(7,3,&adu,20).is_err()); }
         }
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use crate::scanner::types::DeviceTarget;
+    use crate::transport::serial::{ParitySerde, StopBitsSerde};
+    #[test]
+    fn device_identity_distinguishes_access_not_timing() {
+        let ep=NetworkEndpoint{host:"PLC.local".into(),port:None};
+        let modes=[
+            ConnectionConfig::TcpMbap{endpoint:ep.clone(),connect_timeout_ms:2000},
+            ConnectionConfig::TcpRtu{endpoint:ep.clone(),connect_timeout_ms:2000},
+            ConnectionConfig::TcpTls{endpoint:ep.clone(),connect_timeout_ms:2000,tls:TlsParams::default()},
+            ConnectionConfig::UdpMbap{endpoint:ep.clone()},
+            ConnectionConfig::UdpRtu{endpoint:ep.clone()},
+            ConnectionConfig::SerialRtu{serial:SerialPortParams{port_name:"COM3".into(),baud_rate:9600,data_bits:DataBitsSerde::Eight,parity:ParitySerde::None,stop_bits:StopBitsSerde::One}},
+            ConnectionConfig::SerialAscii{serial:SerialPortParams{port_name:"COM3".into(),baud_rate:9600,data_bits:DataBitsSerde::Seven,parity:ParitySerde::Even,stop_bits:StopBitsSerde::One}},
+        ];
+        let keys:std::collections::HashSet<_>=modes.iter().map(|c|DeviceTarget{connection:c.clone(),unit_id:1}.device_key()).collect();
+        assert_eq!(keys.len(),7);
+        let a=DeviceTarget{connection:modes[0].clone(),unit_id:1};
+        let b=DeviceTarget{connection:ConnectionConfig::TcpMbap{endpoint:NetworkEndpoint{host:"plc.local".into(),port:Some(502)},connect_timeout_ms:5000},unit_id:1};
+        assert_eq!(a.device_key(),b.device_key());
+        assert_ne!(a.device_key(),DeviceTarget{unit_id:2,..b.clone()}.device_key());
+        let mut changed=modes[5].clone();
+        if let ConnectionConfig::SerialRtu{serial}=&mut changed {serial.parity=ParitySerde::Even;}
+        assert_ne!(modes[5].access_key(),changed.access_key());
+        let mut alias=modes[5].clone();
+        if let ConnectionConfig::SerialRtu{serial}=&mut alias {serial.port_name="com3".into();}
+        assert_eq!(modes[5].access_key(),alias.access_key());
+        let tls=ConnectionConfig::TcpTls{endpoint:ep,connect_timeout_ms:2000,tls:TlsParams{client_cert:Some("client.pem".into()),client_key:Some("private.key".into())}};
+        assert_ne!(modes[2].access_key(),tls.access_key());
+        assert!(!tls.access_key().contains("private.key"));
+        let encoded=serde_json::to_string(&tls).unwrap();
+        let decoded:ConnectionConfig=serde_json::from_str(&encoded).unwrap();
+        assert_eq!(tls.access_key(),decoded.access_key());
     }
 }

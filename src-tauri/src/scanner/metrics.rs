@@ -149,7 +149,7 @@ impl Metrics {
         c.add(s,interval,jitter);
         // Full target, including serial framing and port, is the device identity.
         let key=serde_json::to_string(&w.target).unwrap_or_else(|_|w.key.clone());
-        let label=format!("{:?} {}:{} / Unit {}",w.target.kind(),w.target.endpoint(),w.target.port().map_or_else(||"-".into(),|p|p.to_string()),w.target.unit_id);
+        let label=format!("{} {}:{} / Unit {}",w.target.connection.mode_name(),w.target.endpoint(),w.target.port().map_or_else(||"-".into(),|p|p.to_string()),w.target.unit_id);
         self.devices.entry(key.clone()).or_insert_with(||Accumulator::new(key,label)).add(s,interval,jitter);
         self.session.add(s,interval,jitter);
     }

@@ -1157,13 +1157,7 @@ async fn execute_probe(
                             note_ip_status(sink, results, target, class, false, false, false);
                         }
 
-                        let key = format!(
-                            "{}:{}:{}",
-                            kind_short(target.kind()),
-                            target.endpoint(),
-                            target.port().map(|p| p.to_string()).unwrap_or_default()
-                        );
-                        let key = format!("{key}:{}", target.unit_id);
+                        let key = target.device_key();
 
                         // Update results inside a closed scope: the write guard
                         // must not live across the await below.
@@ -1178,6 +1172,7 @@ async fn execute_probe(
                             if is_found {
                                 if let Some(rec) = r.records.iter_mut().find(|rec| rec.key == key) {
                                     rec.probes.insert(function, result.clone());
+                                    rec.target = target.clone();
                                     rec.last_seen_ms = now_ms();
                                 } else {
                                     let mut probes = HashMap::new();
@@ -1260,13 +1255,7 @@ async fn execute_probe(
             Some(_) => r.stats.transport_errors += 1,
         }
     }
-    let key = format!(
-        "{}:{}:{}:{}",
-        kind_short(target.kind()),
-        target.endpoint(),
-        target.port().map(|p| p.to_string()).unwrap_or_default(),
-        target.unit_id
-    );
+    let key = target.device_key();
     let result = match &last_err {
         Some(TransportError::Timeout(_)) | None => ProbeResult::NoResponse { function },
         Some(e) => ProbeResult::TransportError {
@@ -1384,13 +1373,7 @@ async fn execute_register_read(
     });
     match parsed {
         Ok(Ok(values)) => {
-            let key = format!(
-                "{}:{}:{}",
-                kind_short(target.kind()),
-                target.endpoint(),
-                target.port().map(|p| p.to_string()).unwrap_or_default()
-            );
-            let key = format!("{key}:{}", target.unit_id);
+            let key = target.device_key();
 
             let mut r = results.write();
             r.stats.responses_ok += 1;
@@ -1586,15 +1569,6 @@ async fn identify_device(
     };
     if let Some(record) = record {
         emit_event(sink, &ScanEvent::DeviceUpdated { record });
-    }
-}
-
-fn kind_short(kind: TransportKind) -> &'static str {
-    match kind {
-        TransportKind::Rtu => "rtu",
-        TransportKind::Ascii => "ascii",
-        TransportKind::Tcp => "tcp",
-        TransportKind::Udp => "udp",
     }
 }
 

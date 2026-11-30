@@ -79,7 +79,7 @@ impl MonitorHandle {
             let space = super::types::AddressSpace::from_read_function(watch.function)?;
             super::types::RegisterSpan {
                 start: super::types::RegisterKey {
-                    device_key: watch.target.endpoint().to_owned(), address_space: space, address: watch.address,
+                    device_key: watch.target.device_key(), address_space: space, address: watch.address,
                 },
                 quantity: watch.quantity,
             }.validate()?;
