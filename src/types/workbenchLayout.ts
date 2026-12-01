@@ -52,8 +52,9 @@ export function fitLayout(state: LayoutState, width: number, height: number) {
 export function groupDevices(records: readonly DeviceRecord[]) {
   const groups = new Map<string,{ key:string; label:string; records:DeviceRecord[] }>();
   for (const record of records) {
-    const transport=record.target.connection;
-    const key = JSON.stringify(transport);
+    // The backend's canonical access prefix excludes Unit ID and timing.
+    // Never serialize credential paths into a frontend grouping identifier.
+    const key = record.key.slice(0,record.key.lastIndexOf(":"));
     let group=groups.get(key);
     if (!group) {
       group={key,label:targetMode(record.target).toUpperCase()+" · "+targetEndpoint(record.target)+(targetPort(record.target)==null?"":":"+targetPort(record.target)),records:[]};

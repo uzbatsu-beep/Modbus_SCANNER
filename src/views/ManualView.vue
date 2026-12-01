@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { t, fcLabel } from "@/i18n";
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 
 import { api } from "@/api/mod";
-import type { ManualResponse } from "@/types/ipc";
+import type { ConnectionConfig, DeviceTarget, ManualResponse } from "@/types/ipc";
 import { FC } from "@/types/ipc";
-import { basicTarget } from "@/types/deviceTarget";
+import { basicTarget, targetEndpoint, targetPort } from "@/types/deviceTarget";
 import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
@@ -37,10 +37,20 @@ const lastResponse = ref<ManualResponse | null>(null);
 const lastAction = ref<string>("");
 
 const isSerial = computed(() => form.kind === "rtu" || form.kind === "ascii");
-function buildTarget() {
-  return basicTarget(form.kind,form.endpoint,form.port,form.unit_id,{
-    port_name:form.port_name,baud_rate:form.baud_rate,data_bits:"eight",parity:"none",stop_bits:"one",
+const manualMode=computed<ConnectionConfig["mode"]>(()=>({rtu:"serial_rtu",ascii:"serial_ascii",tcp:"tcp_mbap",udp:"udp_rtu"} as const)[form.kind]);
+function buildTarget():DeviceTarget {
+  const saved=settings.modeSetting("manual",manualMode.value)?.target.connection;
+  const serial=saved&&"serial" in saved?saved.serial:null;
+  const target=basicTarget(form.kind,form.endpoint,form.port,form.unit_id,{
+    port_name:form.port_name,baud_rate:form.baud_rate,data_bits:serial?.data_bits??"eight",parity:serial?.parity??"none",stop_bits:serial?.stop_bits??"one",
   });
+  if(target.connection.mode==="tcp_mbap"&&saved?.mode==="tcp_mbap")target.connection.connect_timeout_ms=saved.connect_timeout_ms;
+  return target;
+}
+async function persistTarget(target:DeviceTarget, timeout_ms:number, read_retries:number) {
+  const previous=settings.config.manual_modes;
+  settings.rememberMode("manual",{target,response_timeout_ms:timeout_ms,read_retries,request_gap_ms:0});
+  try {await settings.save();} catch(e){settings.config.manual_modes=previous;throw e;}
 }
 
 function buildTiming(retries = form.retries) {
@@ -51,13 +61,15 @@ async function doRead() {
   busy.value = true;
   lastAction.value = `read fc=${form.read_fc.toString(16)} addr=${form.read_addr} qty=${form.read_qty}`;
   try {
-    lastResponse.value = await api.modbus.read({
+    const req = {
       target: buildTarget(),
       function: form.read_fc,
       start_address: form.read_addr,
       quantity: form.read_qty,
       timing: buildTiming(),
-    });
+    };
+    await persistTarget(req.target,req.timing.timeout_ms,form.retries);
+    lastResponse.value = await api.modbus.read(req);
   } catch (e) {
     lastResponse.value = { ok: false, error: String(e), values: [], exception_code: null, response_hex: null, rtt_us: null };
   } finally {
@@ -78,14 +90,16 @@ async function doWrite() {
   busy.value = true;
   lastAction.value = `write fc=${form.write_fc.toString(16)} addr=${form.write_addr}`;
   try {
-    lastResponse.value = await api.modbus.write({
+    const req = {
       target: buildTarget(),
       function: form.write_fc,
       start_address: form.write_addr,
       values,
       confirm_write: true,
       timing: buildTiming(0),
-    });
+    };
+    await persistTarget(req.target,req.timing.timeout_ms,form.retries);
+    lastResponse.value = await api.modbus.write(req);
   } catch (e) {
     lastResponse.value = { ok: false, error: String(e), values: [], exception_code: null, response_hex: null, rtt_us: null };
   } finally {
@@ -98,13 +112,15 @@ async function doRaw() {
   busy.value = true;
   lastAction.value = `raw "${form.raw_hex}"`;
   try {
-    lastResponse.value = await api.modbus.sendRaw({
+    const req = {
       target: buildTarget(),
       adu_hex: form.raw_hex,
       is_full_adu: form.raw_full_adu,
       confirm_unsafe: true,
       timing: buildTiming(0),
-    });
+    };
+    await persistTarget(req.target,req.timing.timeout_ms,form.retries);
+    lastResponse.value = await api.modbus.sendRaw(req);
   } catch (e) {
     lastResponse.value = { ok: false, error: String(e), values: [], exception_code: null, response_hex: null, rtt_us: null };
   } finally {
@@ -112,10 +128,20 @@ async function doRaw() {
   }
 }
 
-onMounted(() => {
-  form.endpoint = settings.config.last_tcp_host ?? form.endpoint;
-  form.port = settings.config.last_tcp_port ?? form.port;
-});
+watch(manualMode,mode=>{
+  const saved=settings.modeSetting("manual",mode);
+  if(saved){
+    const target=saved.target,c=target.connection;
+    form.unit_id=target.unit_id;
+    if("serial" in c){form.port_name=c.serial.port_name;form.baud_rate=c.serial.baud_rate;}
+    else {form.endpoint=targetEndpoint(target);form.port=targetPort(target)??502;}
+    form.timeout_ms=saved.response_timeout_ms;form.retries=saved.read_retries;
+  }else {
+    form.unit_id=1;form.timeout_ms=1000;form.retries=0;
+    if(mode==="serial_rtu"||mode==="serial_ascii"){form.port_name="COM3";form.baud_rate=9600;}
+    else {form.endpoint=(mode==="tcp_mbap"?settings.config.last_tcp_host:settings.config.last_udp_host)??"192.168.1.1";form.port=(mode==="tcp_mbap"?settings.config.last_tcp_port:settings.config.last_udp_port)??502;}
+  }
+},{immediate:true});
 </script>
 
 <template>

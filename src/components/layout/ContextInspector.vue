@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { targetEndpoint, targetPort, targetMode } from "@/types/deviceTarget";
+import { targetEndpoint, targetPort, targetMode, sameTargetAccess } from "@/types/deviceTarget";
 import {computed} from "vue";
 import {t} from "@/i18n";
 import {useDevicesStore} from "@/stores/devices";
@@ -10,7 +10,7 @@ const devices=useDevicesStore(), settings=useSettingsStore(), wb=useWorkbenchSto
 const selected=computed(()=>devices.selected);
 const tags=computed(()=>settings.config.tags.filter(t=>t.source.start.device_key===selected.value?.key));
 const staleKeys=computed(()=>new Set(monitor.metrics?.channels.filter(c=>c.stale).map(c=>c.key)??[]));
-const readings=computed(()=>monitor.values.filter(v=>selected.value && v.watch.target.unit_id===selected.value.target.unit_id && JSON.stringify(v.watch.target.connection)===JSON.stringify(selected.value.target.connection)));
+const readings=computed(()=>monitor.values.filter(v=>selected.value && sameTargetAccess(v.watch.target,selected.value.target)));
 </script>
 <template>
   <div class="wb-panel-head"><strong>{{ t("wbInspector") }}</strong><button :title="t('wbHideRight')" :aria-label="t('wbHideRight')" @click="wb.toggle('right')">−</button></div>

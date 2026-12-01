@@ -11,6 +11,7 @@ import LogPanel from "@/components/common/LogPanel.vue";
 import type { ScanParams, ScanTarget } from "@/types/ipc";
 import { useScannerStore } from "@/stores/scanner";
 import { useSettingsStore } from "@/stores/settings";
+import { scannerModeSettings } from "@/types/modeSettings";
 
 const scanner = useScannerStore();
 const settings = useSettingsStore();
@@ -21,6 +22,8 @@ const params = reactive<ScanParams>(JSON.parse(JSON.stringify(settings.config.sc
 async function start(target: ScanTarget) {
   try {
     settings.config.scan_params = JSON.parse(JSON.stringify(params));
+    const entry=scannerModeSettings(target,params);
+    if(entry)settings.rememberMode("scanner",entry);
     await settings.save();
     await scanner.start(target, params);
   } catch (e) {

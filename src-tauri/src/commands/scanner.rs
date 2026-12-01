@@ -247,7 +247,7 @@ pub async fn save_project(
         tags,
         history,
     };
-    crate::scanner::types::validate_tags(&project.tags)?;
+    validate_project_identity(&project)?;
     let data = serde_json::to_vec_pretty(&project).map_err(|e| e.to_string())?;
     tokio::fs::write(&file, data).await.map_err(|e| e.to_string())?;
     Ok(path)
@@ -259,11 +259,25 @@ fn parse_project_v3(data: &[u8]) -> Result<Project, String> {
         return Err("unsupported project schema; create a new schema v3 project (old file unchanged)".into());
     }
     let project: Project = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    validate_project_identity(&project)?;
+    Ok(project)
+}
+
+/// Validate every snapshot independently; absent devices may leave tags
+/// unresolved, but old/ambiguous record keys must never silently rebind them.
+fn validate_project_identity(project: &Project) -> Result<(), String> {
     crate::scanner::types::validate_tags(&project.tags)?;
     for results in std::iter::once(&project.results).chain(project.history.iter().map(|s| &s.results)) {
-        for record in &results.records { record.target.definition("Project validation").map_err(|e|e.to_string())?; }
+        let mut keys = std::collections::HashSet::new();
+        for record in &results.records {
+            record.target.definition("Project validation").map_err(|e|e.to_string())?;
+            if record.key != record.target.device_key() {
+                return Err("unsupported provisional project device identity; create a new project (old file unchanged)".into());
+            }
+            if !keys.insert(&record.key) { return Err("duplicate device key in project snapshot".into()); }
+        }
     }
-    Ok(project)
+    Ok(())
 }
 
 /// Load a project: results, tag map and history; also syncs config-v2.json.
@@ -363,7 +377,7 @@ fn device_to_csv(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
             "{};{};{};{};{};{};{};{};{};{:#04x};;{};{};{};{}",
             "probe",
             csv_cell(&rec.key),
-            format!("{:?}", rec.target.kind()).to_lowercase(),
+            rec.target.connection.mode_name().to_owned(),
             csv_cell(rec.target.endpoint()),
             rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
             rec.target.unit_id,
@@ -387,7 +401,7 @@ fn device_to_csv(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
             "{};{};{};{};{};{};{};{};{};{:#04x};{};ok;{};{};{}",
             "register",
             csv_cell(&rec.key),
-            format!("{:?}", rec.target.kind()).to_lowercase(),
+            rec.target.connection.mode_name().to_owned(),
             csv_cell(rec.target.endpoint()),
             rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
             rec.target.unit_id,
@@ -414,7 +428,7 @@ fn device_to_xml(rec: &DeviceRecord) -> Result<Vec<u8>, String> {
     w.push_str(&format!(
         "key=\"{}\" transport=\"{}\" endpoint=\"{}\" port=\"{}\" unit_id=\"{}\" vendor=\"{}\" product=\"{}\" revision=\"{}\">\n",
         escape(&rec.key),
-        escape(&format!("{:?}", rec.target.kind()).to_lowercase()),
+        escape(&rec.target.connection.mode_name().to_owned()),
         escape(rec.target.endpoint()),
         rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
         rec.target.unit_id,
@@ -467,7 +481,7 @@ fn results_to_csv(results: &ScanResults) -> Result<Vec<u8>, String> {
                 w,
                 "{};{};{};{};{};{};{};{:#04x};{};",
                 rec.key,
-                format!("{:?}", rec.target.kind()).to_lowercase(),
+                rec.target.connection.mode_name().to_owned(),
                 rec.target.endpoint(),
                 rec.target.port().map(|p| p.to_string()).unwrap_or_default(),
                 rec.target.unit_id,
@@ -491,7 +505,7 @@ fn results_to_xml(results: &ScanResults) -> Result<Vec<u8>, String> {
         w.push_str(&format!(
             "  <device key=\"{}\" transport=\"{}\" endpoint=\"{}\" unit_id=\"{}\" first_seen=\"{}\" last_seen=\"{}\">\n",
             escape(&rec.key),
-            escape(&format!("{:?}", rec.target.kind()).to_lowercase()),
+            escape(&rec.target.connection.mode_name().to_owned()),
             escape(rec.target.endpoint()),
             rec.target.unit_id,
             rec.first_seen_ms,
@@ -522,5 +536,24 @@ mod project_schema_tests {
             results: ScanResults::default(), tags: Vec::new(), history: Vec::new() };
         let bytes = serde_json::to_vec(&p).unwrap();
         assert_eq!(parse_project_v3(&bytes).unwrap().version, 3);
+    }
+}
+
+#[cfg(test)]
+mod canonical_project_tests {
+    use super::*;
+    use crate::scanner::types::DeviceTarget;
+    #[test]
+    fn validates_canonical_records_in_current_results_and_history() {
+        let target=DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1);
+        let record=DeviceRecord{key:target.device_key(),target,probes:Default::default(),registers:Default::default(),device_identification:None,first_seen_ms:1,last_seen_ms:1};
+        let results=ScanResults{records:vec![record.clone()],..Default::default()};
+        let mut p=Project{name:"test".into(),version:3,created_ms:1,updated_ms:1,results:results.clone(),tags:vec![],history:vec![ScanSnapshot{timestamp_ms:1,label:"snapshot".into(),results}]};
+        assert!(parse_project_v3(&serde_json::to_vec(&p).unwrap()).is_ok());
+        p.history[0].results.records[0].key="tcp:127.0.0.1:502:1".into();
+        assert!(parse_project_v3(&serde_json::to_vec(&p).unwrap()).unwrap_err().contains("identity"));
+        p.history[0].results.records[0]=record.clone();
+        p.results.records.push(record);
+        assert!(parse_project_v3(&serde_json::to_vec(&p).unwrap()).unwrap_err().contains("duplicate"));
     }
 }

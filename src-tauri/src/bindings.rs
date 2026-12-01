@@ -19,7 +19,7 @@ use crate::commands::system::AppInfo;
 use crate::modbus::common::{SerialMode, TransportKind};
 use crate::modbus::decode::{ByteOrder, DataType, DecodeResult, DecodeSpec, DecodedValue, Interpretation, Suggestion};
 use crate::modbus::frame::{DeviceIdObject, DeviceIdentification};
-use crate::state::Config;
+use crate::state::{Config, ModeSettings};
 use crate::scanner::types::{
     AddressSpace, RegisterKey, RegisterSpan, DataQuality, ChangeKind, DeviceDiff, DeviceProfile, DeviceRecord, DeviceTarget, IpTargetClass,
     IpTargetStatus, LogFormat, LoggerConfig, LoggerStatus, MonitorSample, MonitorUpdate,
@@ -65,6 +65,7 @@ pub fn export_bindings(manifest_dir: &Path) {
         ByteOrder,
         ChangeKind,
         Config,
+        ModeSettings,
         DataBitsSerde,
         DataType,
         DecodeResult,

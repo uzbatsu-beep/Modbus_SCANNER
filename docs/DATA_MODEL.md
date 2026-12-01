@@ -31,3 +31,7 @@ PR #14 implements the first measurement engine: frozen watch, session-scoped obs
 PR #39 introduces one `DeviceTarget` with tagged `ConnectionConfig` and Unit ID. The project format is now v3; v1/v2 are rejected without file modification. Device and historical record targets retain the exact transport variant. Identity and per-mode configuration persistence remain D.D.A.3, so full v3 acceptance is pending. `config-v2.json` is unchanged.
 
 RU: формат проекта v3 хранит точную конфигурацию транспорта в едином DeviceTarget; старые проекты отклоняются без перезаписи. Новый ключ устройства и сохранение независимых настроек режимов — D.D.A.3.
+
+## D.D.A.3 — canonical access and saved mode settings
+
+`DeviceRecord.key = dev3:<mode>:<SHA-256 access tuple>:<unit>`. Effective port, normalized host/COM alias, serial framing and configured TLS path pair determine access; connect/response timeouts and retries do not. Resource ownership is still separate. Configured path identity is not certificate-content identity. Project v3 validates current/history keys and duplicates; provisional coarse-key v3 files are rejected unchanged, as are v1/v2. Missing devices leave tags unresolved. The `config-v2.json` file now stores separate `scanner_modes`/`manual_modes` vectors of last-used `ModeSettings`, with strict validation and empty defaults for earlier settings. No automatic connection when loading. Full editor migration remains D.D.B/C.

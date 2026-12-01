@@ -26,7 +26,7 @@ pub fn get_config(state: State<'_, AppState>) -> Result<Config, String> {
 
 /// Persist a config to disk (shared with project loading).
 pub fn persist_config(app: &AppHandle, config: &Config) -> Result<(), String> {
-    crate::scanner::types::validate_tags(&config.tags)?;
+    config.validate()?;
     let path = config_path(app)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -51,7 +51,7 @@ pub fn load_config(app: AppHandle, state: State<'_, AppState>) -> Result<Config,
     }
     let data = std::fs::read(&path).map_err(|e| e.to_string())?;
     let config: Config = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
-    crate::scanner::types::validate_tags(&config.tags)?;
+    config.validate()?;
     *state.config.lock() = config.clone();
     Ok(config)
 }

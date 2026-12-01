@@ -2,13 +2,13 @@
 import { t } from "@/i18n";
 import FormField from "@/ui/FormField.vue";
 import FormGrid from "@/ui/FormGrid.vue";
-import { computed, reactive } from "vue";
+import { computed, reactive, watch } from "vue";
 
 import type { ScanParams, ScanTarget } from "@/types/ipc";
 import { useScannerStore } from "@/stores/scanner";
 import { useSettingsStore } from "@/stores/settings";
 
-defineProps<{ params: ScanParams }>();
+const props=defineProps<{ params: ScanParams }>();
 const emit = defineEmits<{ (e: "start", target: ScanTarget): void }>();
 
 const scanner = useScannerStore();
@@ -21,6 +21,13 @@ const form = reactive({
   port: settings.config.last_tcp_port ?? 502,
 });
 
+const mode=computed(()=>form.kind==="udp"?(props.params.udp_mbap?"udp_mbap":"udp_rtu"):(props.params.tls?"tcp_tls":props.params.tcp_framing==="rtu"?"tcp_rtu":"tcp_mbap"));
+watch(mode,m=>{
+  const saved=settings.modeSetting("scanner",m)?.target.connection;
+  if(saved&&"endpoint" in saved){form.from=saved.endpoint.host;form.port=saved.endpoint.port??(m==="tcp_tls"?802:502);}
+  else {form.from=(m==="tcp_mbap"?settings.config.last_tcp_host:m==="udp_rtu"?settings.config.last_udp_host:null)??"192.168.1.1";form.port=(m==="tcp_mbap"?settings.config.last_tcp_port:m==="udp_rtu"?settings.config.last_udp_port:null)??(m==="tcp_tls"?802:502);}
+  form.to="";
+},{immediate:true});
 const canStart = computed(
   () => form.from.length > 0 && form.port > 0 && form.port < 65536 && scanner.canStart
 );
