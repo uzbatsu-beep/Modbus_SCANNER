@@ -198,3 +198,31 @@ test("discovery records actual framing and never stores serial sweep guesses",()
  assert.equal(scannerModeSettings({type:"serial_auto"},p),null);
  assert.equal(scannerModeSettings(ip,{...p,tcp_framing:"rtu"}),null);
 });
+
+import {makeScannerDraft,discoveryFromDraft,deviceFromDraft,scanTiming} from "../src/types/scannerDraft.ts";
+test("Scanner typed range preserves framing, timeout, scope and independent mode settings",()=>{
+ const params={timeout_ms:800,retries:1,request_gap_ms:20,ip_concurrency:32,tcp_framing:"rtu",udp_mbap:true,tls:null};
+ const w=makeScannerDraft([],params);
+ const d=w.transport.drafts.tcp_tls;
+ d.timing.connect="3400";d.endpoint={host:"unused",port:"1802",overridePort:true};d.tls={cert:"client.pem",key:"client.key"};
+ const s=w.scopes.tcp_tls;s.ips={kind:"cidr",cidr:"192.0.2.123/30",single:"",from:"",to:""};s.units={from:"254",to:"255"};
+ const result=discoveryFromDraft("tcp_tls",d,s);assert.equal(result.ok,true);
+ assert.deepEqual(result.value,{type:"network_range",connection:{mode:"tcp_tls",endpoint:{host:"192.0.2.120",port:1802},connect_timeout_ms:3400,tls:{client_cert:"client.pem",client_key:"client.key"}},from:"192.0.2.120",to:"192.0.2.123",unit_from:254,unit_to:255});
+ const p=scanTiming("tcp_tls",d,params);assert.equal(p.ok,true);
+ const entry=scannerModeSettings(result.value,p.value);
+ const restored=makeScannerDraft([entry],params);
+ assert.deepEqual(restored.scopes.tcp_tls.units,{from:"254",to:"255"});
+ assert.equal(restored.scopes.tcp_tls.ips.from,"192.0.2.120");
+ assert.equal(restored.transport.drafts.tcp_tls.timing.connect,"3400");
+ assert.equal(restored.transport.drafts.tcp_mbap.timing.connect,"2000");
+ assert.equal(discoveryFromDraft("tcp_rtu",w.transport.drafts.tcp_rtu,s).ok,false);
+ d.tls.key="";assert.equal(discoveryFromDraft("tcp_tls",d,s).ok,false);
+});
+test("Scanner register target validates exact serial framing and unit boundaries",()=>{
+ const w=makeScannerDraft([],{timeout_ms:800,retries:1,request_gap_ms:20});
+ const d=w.transport.drafts.serial_ascii;
+ d.serial={port:"COM9",baud:"19200",dataBits:"7",parity:"even",stopBits:"2"};
+ d.unit="247";
+ assert.deepEqual(deviceFromDraft("serial_ascii",d),{ok:true,value:{connection:{mode:"serial_ascii",serial:{port_name:"COM9",baud_rate:19200,data_bits:"seven",parity:"even",stop_bits:"two"}},unit_id:247}});
+ d.unit="255";assert.equal(deviceFromDraft("serial_ascii",d).ok,false);
+});

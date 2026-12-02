@@ -41,6 +41,14 @@ pub enum ScanTarget {
         port: u16,
         kind: IpTransportKind,
     },
+    /// Exact network configuration and inclusive normalized IPv4/Unit ID ranges.
+    NetworkRange {
+        connection: ConnectionConfig,
+        from: String,
+        to: String,
+        unit_from: u8,
+        unit_to: u8,
+    },
     /// Serial: unknown baud/framing — sweep settings, then scan unit IDs.
     SerialAuto {
         sweep: SerialSweepParams,

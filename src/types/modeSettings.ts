@@ -15,6 +15,7 @@ export function scannerModeSettings(target: ScanTarget, params: ScanParams): Mod
   case "unit_id_range":
    device={connection:{mode:target.mode==="ascii"?"serial_ascii":"serial_rtu",serial:target.port},unit_id:target.from};
    break;
+  case "network_range": device={connection:target.connection,unit_id:target.unit_from}; break;
   case "single_device": device=target.target; break;
   case "register_scan": device=target.scan.target; break;
   case "ip_range": {
@@ -30,5 +31,5 @@ export function scannerModeSettings(target: ScanTarget, params: ScanParams): Mod
    device={connection,unit_id:1};break;
   }
  }
- return {target:device,response_timeout_ms:params.timeout_ms,read_retries:params.retries,request_gap_ms:params.request_gap_ms};
+ return {target:device,response_timeout_ms:params.timeout_ms,read_retries:params.retries,request_gap_ms:params.request_gap_ms,scan_scope:target.type==="network_range"||target.type==="unit_id_range"?target:null};
 }

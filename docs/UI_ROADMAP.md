@@ -66,3 +66,6 @@ D.D.A.3 (PR #40): canonical device/access identity, Project v3 identity validati
 
 ### D.D.A.4 — field corrections approved 2026-12-02
 Include FT-01 gateway exception classification, FT-02 one-shot device identification, FT-03 adaptive address progress in the single Foundation Closure PR. FT-04 retained for D.D.B; FT-05–06 retained for Monitor integration. See [field evidence and scope](UI_CONNECTION_FOUNDATION.md#dda4--scope-and-field-evidence-2026-12-02). No new feature scope or separate field-fix PR.
+
+## D.D.B — Scanner Integration (approved 2026-12-02)
+Single PR #42: Discovery, Serial Auto, Register Scanner; seven modes; shared engineering components; independent settings; FT-04 accumulation; typed range, shared TCP/TLS deadline and strict IPC validation; SI-01–12. RAW/Manual remaining obligations move to #43; FT-05–06 remain Monitor migration. No extra PR, dependencies or merge before review.

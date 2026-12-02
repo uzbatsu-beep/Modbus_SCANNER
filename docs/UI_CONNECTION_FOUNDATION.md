@@ -102,3 +102,30 @@ FT-04 (preserve Discovery results when reading register map): D.D.B. FT-05 (tren
 ### D.D.A.4 — FT-02 regression fixture alignment (2026-12-02)
 - Initial HEAD `3400e5c3a21036decffc642a84f6111b6b966203`: Windows Preview [46801955574](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46801955574) PASS; Frontend and Governance PASS; CI [46801955636](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46801955636) and Windows QA [46801955599](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46801955599) each report 187 passed / 1 failed. New FT-01–03 tests passed. Both failing jobs report the same legacy Quiet Mode fixture expecting four exchanges (two discovery + two FC43), now incompatible with approved FT-02 (one FC43 per confirmed device). The server expected an extra MBAP request after scan completion and reported UnexpectedEof.
 - Update only that fixture to require exactly three exchanges, with one each of FC03, FC04 and FC43, preserving the original inter-request timing assertions. Existing dedicated Quiet Mode retry test and connection pacing test remain unchanged. Production rate limiter and FC43 logic unchanged. No skipped tests or gate relaxation. Exact-head rerun required. Original D.D.A.4 closure items remain open; no merge.
+
+## D.D.B Scanner integration — approved 2026-12-02
+PR #41 merged at `aa242c905b193d86c2a6322b1422f70ba456c179`; exact head 516fb513bdec330f4c7a04b61c55ffdf0db8b490 CI 46807367661, Windows QA 46807367669 and Preview 46814169829 PASS. FT-01–03 passed automatic tests, physical retest pending. Original closure not complete; maintainer approved moving typed Scanner range, TCP/TLS connect budget and Scanner validation to PR #42, RAW/Manual obligations to PR #43. CF closure remains open.
+- Added typed NetworkRange with exact ConnectionConfig and inclusive IPv4/Unit ranges. Legacy IpRange remains for existing CLI/REST consumers; new UI must not rely on global framing. Strict timing, serial range/sweep, register block/plan and ascending IP validation before acquiring resources. Preserve allowlist/exclusions and Quiet Mode.
+- TCP socket connect and TLS handshake share one absolute deadline (no duplicated timeout). FT-04 accumulated canonical DeviceRecord data; per-run IP classifications, request statistics and found count reset. Explicit clear remains separate. Added targeted typed range and accumulation regressions. All tests pending execution on new head.
+
+- Single Scanner workspace uses existing TransportEditor, EndpointInput, SerialConfigEditor, IpRangeInput, TimingEditor, UnitIdRangeInput, AddressRangeInput, FunctionCodeSelect and primitives. Discovery uses NetworkRange; Register Scan uses DeviceTarget and optionally the selected device; Auto preserves existing sweep engine and explicit baud/parity candidates. Legacy flags hidden in live UI. Explicit read-only Serial diagnostic retained. Local/global Stop/Pause/Resume preserved. Save successful starts to independent mode entries, including optional discovery scope (legacy config defaults to null). Restore normalized ranges and mode timing, no auto-connect. Serial Auto guesses are not persisted. New generated ScanTarget/ModeSettings output must be committed from ts-rs before review. No local Cargo available.
+
+### SI verification checkpoint
+Initial Backend CI 46817265503: Frontend and Governance PASS, cargo check E0382 (progress read after drop(engine)). Preserve deliberate connection cleanup: clone only run-local seen-device counter before dropping EngineParams and pass that to terminal progress; no extended transport lease. Added offline draft/IPC regression tests and persisted scope validation. New exact-head results and actual generated files still pending.
+
+| ID | Planned verification | Evidence status |
+|---|---|---|
+| SI-01 | Seven-mode editor and exact IPC | implementation; tests pending |
+| SI-02 | Independent modes and discovery scope restoration | implementation; tests pending |
+| SI-03 | COM enumeration and serial framing | implementation; Windows manual pending |
+| SI-04 | Single IP/range/CIDR and scope validation | implementation; tests pending |
+| SI-05 | Strict timing, common TCP/TLS deadline | implementation; tests pending |
+| SI-06 | Unit ranges and framing boundaries | implementation; tests pending |
+| SI-07 | Serial Auto | existing engine, new form; manual pending |
+| SI-08 | Register map DEC/HEX/Reference | implementation; manual pending |
+| SI-09 | FT-01–03 exact-build physical retest | NOT RUN |
+| SI-10 | FT-04 accumulated records, current-run statistics | implementation; tests pending |
+| SI-11 | Pause/Resume/Stop and leases | existing controls, regression pending |
+| SI-12 | Exact-head Windows CI/QA/Preview | NOT RUN |
+
+- CI 46817916838: Windows cargo check PASS; Frontend register identity 3/3, measurement 3/3, workbench 23/23 PASS, Governance PASS. Both drift and frontend typecheck failed because committed generated ScanTarget/ModeSettings were still old. Imported exact ts-rs output from job 143244089735; no manual editing of generated files. Also completed FT-04 latest-probe failure updates without discarding historical device/register data; Serial Auto now explicitly supports framing/stop-bit candidates per serial mode, not just parity and baud. Added loopback unreachable-device and TLS stall regressions. Local credential file I/O occurs before the shared network connection deadline. Final exact-head CI/QA/Preview pending.

@@ -71,6 +71,7 @@ pub struct EngineParams {
     network: Option<Arc<ScanNetwork>>,
     // Shared by concurrent probes for the duration of one scan only.
     identification_attempted: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
+    seen_devices: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
 }
 
 /// Fixed-device scans borrow one shared worker; IP-range discovery uses transient workers.
@@ -204,6 +205,7 @@ impl EngineParams {
             connect_gate: p.quiet_mode.then(|| Arc::new(QuietGate::new())),
             network: None,
             identification_attempted: Default::default(),
+            seen_devices: Default::default(),
         }
     }
 }
@@ -315,7 +317,7 @@ pub struct ScannerHandle {
     status_tx: watch::Sender<ScanStatus>,
     /// Shared results.
     results: Arc<RwLock<ScanResults>>,
-    progress_counts: Arc<RwLock<Option<(u64,u64)>>>,
+    progress_counts: Arc<RwLock<Option<(u64,u64,u64)>>>,
 }
 
 impl Default for ScannerHandle {
@@ -353,12 +355,12 @@ impl ScannerHandle {
             + results.stats.timeouts
             + results.stats.transport_errors)
             .min(total);
-        let (total,done) = (*self.progress_counts.read()).unwrap_or((total,done));
+        let (total,done,found) = (*self.progress_counts.read()).unwrap_or((total,done,results.records.len() as u64));
         ScanProgress {
             status: *self.status_tx.borrow(),
             total,
             done,
-            found: results.records.len() as u64,
+            found,
             current: String::new(),
             errors: results.stats.timeouts + results.stats.transport_errors,
             elapsed_ms: results.stats.elapsed_ms(),
@@ -448,15 +450,14 @@ impl ScannerHandle {
             cancel: cancel_tx,
         });
 
-        *self.results.write() = ScanResults {
-            records: Vec::new(),
-            ip_targets: Vec::new(),
-            stats: ScanStats {
-                started_ms: Some(now_ms()),
-                ..Default::default()
-            },
-        };
-        *self.progress_counts.write() = Some(strategy.progress_counts(0));
+        // FT-04: project device records accumulate by canonical key. Session
+        // endpoint classifications and request statistics describe this run only.
+        {
+            let mut current=self.results.write();
+            current.ip_targets.clear();
+            current.stats=ScanStats{started_ms:Some(now_ms()),..Default::default()};
+        }
+        *self.progress_counts.write() = Some((strategy.progress_counts(0).0,0,0));
         self.status_tx.send_replace(ScanStatus::Preparing);
 
         tokio::spawn(engine_task(
@@ -520,7 +521,7 @@ impl ManagedSerial{
             ScanTarget::SerialAuto{sweep}=>return Ok(Some(Self::Exclusive(manager.exclusive_serial(&sweep.port_name,"Scanner Auto Discovery").await?))),
             ScanTarget::RegisterScan{scan}=>device_serial_definition(&scan.target)?,
             ScanTarget::SingleDevice{target,..}=>device_serial_definition(target)?,
-            ScanTarget::IpRange{..}=>None,
+            ScanTarget::IpRange{..}|ScanTarget::NetworkRange{..}=>None,
         };
         definition.map(|d|manager.acquire(d).map(Self::Shared)).transpose()
     }
@@ -583,7 +584,7 @@ async fn engine_task(
     mut cancel_rx: watch::Receiver<bool>,
     (pause_tx, mut pause_rx): (watch::Sender<bool>, watch::Receiver<bool>),
     results: Arc<RwLock<ScanResults>>,
-    progress_counts: Arc<RwLock<Option<(u64,u64)>>>,
+    progress_counts: Arc<RwLock<Option<(u64,u64,u64)>>>,
     status_tx: watch::Sender<ScanStatus>,
     mut serial_transport: Option<ManagedSerial>,
 ) {
@@ -773,7 +774,7 @@ async fn engine_task(
                     );
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             }
             item @ WorkItem::RegisterRead { .. } => {
                 let outcome = tokio::select! {
@@ -794,7 +795,7 @@ async fn engine_task(
                     }
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             }
         }
 
@@ -863,7 +864,7 @@ async fn engine_task(
                 }
             }
             done += 1;
-            emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
+            emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             if !request_gap.is_zero() {
                 tokio::select! {
                     biased;
@@ -894,6 +895,7 @@ async fn engine_task(
     }
     // Release the fixed lease before publishing the terminal status; other
     // clients keep their own leases and the normal bounded idle cache remains.
+    let seen_devices=engine.seen_devices.clone();
     drop(engine);
     // Drop transports and close the control receiver before the terminal
     // watch update. A caller may restart immediately after wait_finished().
@@ -924,11 +926,11 @@ async fn engine_task(
             "scan completed".into()
         },
     });
-    emit_progress(&sink, status, strategy.progress_counts(done), &results, &progress_counts);
+    emit_progress(&sink, status, strategy.progress_counts(done), &results, &progress_counts, &seen_devices);
     let current = results.read();
     emit_event(&sink, &ScanEvent::Finished {
         total: done,
-        found: current.records.len() as u64,
+        found: seen_devices.lock().len() as u64,
         errors: current.stats.timeouts + current.stats.transport_errors,
         elapsed_ms: current.stats.elapsed_ms(),
     });
@@ -1206,12 +1208,18 @@ async fn execute_probe(
                                     });
                                 }
                                 r.records.iter().find(|rec| rec.key == key).cloned()
+                            } else if let Some(rec)=r.records.iter_mut().find(|rec|rec.key==key) {
+                                // Retain previous device/map, but do not leave a
+                                // stale successful probe when this unit is unreachable.
+                                rec.probes.insert(function,result.clone());
+                                Some(rec.clone())
                             } else {
                                 None
                             }
                         };
 
                         if is_found {
+                            engine.seen_devices.lock().insert(key.clone());
                             if let Some(rec) = record {
                                 emit_event(sink, &ScanEvent::DeviceFound { record: rec });
                             }
@@ -1229,6 +1237,9 @@ async fn execute_probe(
                                 is_found: true,
                                 target: target.clone(),
                             };
+                        }
+                        if let Some(rec)=record {
+                            emit_event(sink,&ScanEvent::DeviceUpdated{record:rec});
                         }
                         emit_probe_completed(sink, &key, function, &result);
                         return ProbeOutcome {
@@ -1286,6 +1297,14 @@ async fn execute_probe(
             message: e.to_string(),
         },
     };
+    let record={
+        let mut current=results.write();
+        current.records.iter_mut().find(|rec|rec.key==key).map(|rec|{
+            rec.probes.insert(function,result.clone());
+            rec.clone()
+        })
+    };
+    if let Some(record)=record { emit_event(sink,&ScanEvent::DeviceUpdated{record}); }
     emit_probe_completed(sink, &key, function, &result);
     ProbeOutcome {
         is_found: false,
@@ -1397,6 +1416,7 @@ async fn execute_register_read(
     match parsed {
         Ok(Ok(values)) => {
             let key = target.device_key();
+            engine.seen_devices.lock().insert(key.clone());
 
             let mut r = results.write();
             r.stats.responses_ok += 1;
@@ -1647,16 +1667,18 @@ fn emit_progress(
     status: ScanStatus,
     counts: (u64,u64),
     results: &Arc<RwLock<ScanResults>>,
-    progress_counts: &Arc<RwLock<Option<(u64,u64)>>>,
+    progress_counts: &Arc<RwLock<Option<(u64,u64,u64)>>>,
+    seen_devices: &Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
 ) {
     let r = results.read();
-    *progress_counts.write() = Some(counts);
     let (total,done) = counts;
+    let found=seen_devices.lock().len() as u64;
+    *progress_counts.write() = Some((total,done,found));
     let progress = ScanProgress {
         status,
         total,
         done,
-        found: r.records.len() as u64,
+        found,
         current: String::new(),
         errors: r.stats.timeouts + r.stats.transport_errors,
         elapsed_ms: r.stats.elapsed_ms(),

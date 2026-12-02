@@ -49,7 +49,7 @@ function buildTarget():DeviceTarget {
 }
 async function persistTarget(target:DeviceTarget, timeout_ms:number, read_retries:number) {
   const previous=settings.config.manual_modes;
-  settings.rememberMode("manual",{target,response_timeout_ms:timeout_ms,read_retries,request_gap_ms:0});
+  settings.rememberMode("manual",{target,response_timeout_ms:timeout_ms,read_retries,request_gap_ms:0,scan_scope:null});
   try {await settings.save();} catch(e){settings.config.manual_modes=previous;throw e;}
 }
 
