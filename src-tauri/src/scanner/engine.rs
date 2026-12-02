@@ -1208,6 +1208,11 @@ async fn execute_probe(
                                     });
                                 }
                                 r.records.iter().find(|rec| rec.key == key).cloned()
+                            } else if let Some(rec)=r.records.iter_mut().find(|rec|rec.key==key) {
+                                // Retain previous device/map, but do not leave a
+                                // stale successful probe when this unit is unreachable.
+                                rec.probes.insert(function,result.clone());
+                                Some(rec.clone())
                             } else {
                                 None
                             }
@@ -1232,6 +1237,9 @@ async fn execute_probe(
                                 is_found: true,
                                 target: target.clone(),
                             };
+                        }
+                        if let Some(rec)=record {
+                            emit_event(sink,&ScanEvent::DeviceUpdated{record:rec});
                         }
                         emit_probe_completed(sink, &key, function, &result);
                         return ProbeOutcome {
@@ -1289,6 +1297,14 @@ async fn execute_probe(
             message: e.to_string(),
         },
     };
+    let record={
+        let mut current=results.write();
+        current.records.iter_mut().find(|rec|rec.key==key).map(|rec|{
+            rec.probes.insert(function,result.clone());
+            rec.clone()
+        })
+    };
+    if let Some(record)=record { emit_event(sink,&ScanEvent::DeviceUpdated{record}); }
     emit_probe_completed(sink, &key, function, &result);
     ProbeOutcome {
         is_found: false,

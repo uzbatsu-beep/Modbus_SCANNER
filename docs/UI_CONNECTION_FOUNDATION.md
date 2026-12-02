@@ -127,3 +127,5 @@ Initial Backend CI 46817265503: Frontend and Governance PASS, cargo check E0382 
 | SI-10 | FT-04 accumulated records, current-run statistics | implementation; tests pending |
 | SI-11 | Pause/Resume/Stop and leases | existing controls, regression pending |
 | SI-12 | Exact-head Windows CI/QA/Preview | NOT RUN |
+
+- CI 46817916838: Windows cargo check PASS; Frontend register identity 3/3, measurement 3/3, workbench 23/23 PASS, Governance PASS. Both drift and frontend typecheck failed because committed generated ScanTarget/ModeSettings were still old. Imported exact ts-rs output from job 143244089735; no manual editing of generated files. Also completed FT-04 latest-probe failure updates without discarding historical device/register data; Serial Auto now explicitly supports framing/stop-bit candidates per serial mode, not just parity and baud. Added loopback unreachable-device and TLS stall regressions. Local credential file I/O occurs before the shared network connection deadline. Final exact-head CI/QA/Preview pending.

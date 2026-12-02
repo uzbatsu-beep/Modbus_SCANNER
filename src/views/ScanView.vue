@@ -25,7 +25,7 @@ import {useSettingsStore} from "@/stores/settings";
 import {useDevicesStore} from "@/stores/devices";
 import {useSerialStore} from "@/stores/serial";
 import {api} from "@/api/mod";
-import {BAUD_RATES,type DeviceTarget,type ScanParams,type ScanTarget,type RegisterScanMode,type SerialFraming,type ParitySerde} from "@/types/ipc";
+import {BAUD_RATES,type DeviceTarget,type ScanParams,type ScanTarget,type RegisterScanMode,type SerialFraming,type ParitySerde,type DataBitsSerde,type StopBitsSerde} from "@/types/ipc";
 import {scannerModeSettings} from "@/types/modeSettings";
 import {makeScannerDraft,loadTarget,discoveryFromDraft,deviceFromDraft,scanTiming} from "@/types/scannerDraft";
 import {isSerial,unitPolicy,parseIpRange,parseSerial} from "@/domain/validation/communication";
@@ -44,8 +44,10 @@ const disabled=computed(()=>!scanner.canStart||busy.value||diagnosticBusy.value)
 const busy=ref(false),diagnosticBusy=ref(false),failure=ref(""),diagnosticResult=ref("");
 const range=ref<{from:AddressDraft;to:AddressDraft}>({from:{format:"dec",raw:"0"},to:{format:"dec",raw:"999"}});
 const fc=ref(3),strategy=ref<RegisterScanMode>("balanced"),batch=ref("0");
-const bauds=ref<number[]>([9600,2400,19200,4800,38400,57600,115200,1200]);
-const parities=ref<ParitySerde[]>(["none","even","odd"]);
+type SweepChoices={bauds:number[];parities:ParitySerde[];bits:DataBitsSerde[];stops:StopBitsSerde[]};
+const defaultSweep=(ascii:boolean):SweepChoices=>({bauds:[9600,2400,19200,4800,38400,57600,115200,1200],parities:["none","even","odd"],bits:ascii?["seven","eight"]:["eight"],stops:["one"]});
+const sweeps=reactive({serial_rtu:defaultSweep(false),serial_ascii:defaultSweep(true)});
+const sweep=computed(()=>sweeps[mode.value==="serial_ascii"?"serial_ascii":"serial_rtu"]);
 const diag=reactive({unit:"1",fc:3,address:{format:"dec",raw:"0"} as AddressDraft,quantity:"1"});
 const portNames=computed(()=>serial.ports.map(p=>p.port_name));
 const modeOptions=computed(()=>[{value:"discovery",label:t("uiSiDiscovery")},{value:"auto",label:t("uiSiAuto")},{value:"register",label:t("uiSiRegister")}]);
@@ -74,9 +76,10 @@ const candidate=computed<Result<ScanTarget>>(()=>{
  const m=mode.value;if(!isSerial(m))return {ok:false,error:"unsupported"};
  const config=parseSerial(active.value.serial,m);if(!config.ok)return config;
  const units=parseUnitRange(scope.value.units.from,scope.value.units.to,"serial");if(!units.ok)return units;
- if(!bauds.value.length||!parities.value.length)return {ok:false,error:"required"};
- const framings:SerialFraming[]=parities.value.map(parity=>({data_bits:config.value.data_bits,parity,stop_bits:config.value.stop_bits}));
- return {ok:true,value:{type:"serial_auto",sweep:{port_name:config.value.port_name,mode:m==="serial_rtu"?"rtu":"ascii",baud_rates:[...bauds.value],framings,discovery_unit_ids:[1,2,3,4,5,10,20,100,247],unit_from:units.value.from,unit_to:units.value.to}}};
+ const choices=sweep.value;
+ if(!choices.bauds.length||!choices.parities.length||!choices.bits.length||!choices.stops.length)return {ok:false,error:"required"};
+ const framings:SerialFraming[]=choices.bits.flatMap(data_bits=>choices.parities.flatMap(parity=>choices.stops.map(stop_bits=>({data_bits,parity,stop_bits}))));
+ return {ok:true,value:{type:"serial_auto",sweep:{port_name:config.value.port_name,mode:m==="serial_rtu"?"rtu":"ascii",baud_rates:[...choices.bauds],framings,discovery_unit_ids:[1,2,3,4,5,10,20,100,247],unit_from:units.value.from,unit_to:units.value.to}}};
 });
 const count=computed(()=>{
  if(kind.value!=="discovery")return null;
@@ -134,8 +137,10 @@ async function testPort(read:boolean){
      </template>
      <template v-else-if="kind==='auto'">
       <p class="wb-muted">{{t('autoDiscoveryHint1')}} {{t('autoDiscoveryHint2')}}</p>
-      <FormField :label="t('baud')"><div class="choice-grid"><label v-for="b in BAUD_RATES" :key="b"><UiCheckbox :model-value="bauds.includes(b)" :disabled="disabled" @update:model-value="bauds=toggle(bauds,b,$event)"/> {{b}}</label></div></FormField>
-      <FormField :label="t('parity')"><div class="choice-grid"><label v-for="p in (['none','even','odd'] as const)" :key="p"><UiCheckbox :model-value="parities.includes(p)" :disabled="disabled" @update:model-value="parities=toggle(parities,p,$event)"/> {{p}}</label></div></FormField>
+      <FormField :label="t('baud')"><div class="choice-grid"><label v-for="b in BAUD_RATES" :key="b"><UiCheckbox :model-value="sweep.bauds.includes(b)" :disabled="disabled" @update:model-value="sweep.bauds=toggle(sweep.bauds,b,$event)"/> {{b}}</label></div></FormField>
+      <FormField :label="t('parity')"><div class="choice-grid"><label v-for="p in (['none','even','odd'] as const)" :key="p"><UiCheckbox :model-value="sweep.parities.includes(p)" :disabled="disabled" @update:model-value="sweep.parities=toggle(sweep.parities,p,$event)"/> {{p}}</label></div></FormField>
+      <FormField :label="t('uiDcDataBits')"><div class="choice-grid"><label v-for="b in (mode==='serial_ascii'?(['seven','eight'] as const):(['eight'] as const))" :key="b"><UiCheckbox :model-value="sweep.bits.includes(b)" :disabled="disabled" @update:model-value="sweep.bits=toggle(sweep.bits,b,$event)"/> {{b==='seven'?7:8}}</label></div></FormField>
+      <FormField :label="t('uiDcStopBits')"><div class="choice-grid"><label v-for="s in (['one','two'] as const)" :key="s"><UiCheckbox :model-value="sweep.stops.includes(s)" :disabled="disabled" @update:model-value="sweep.stops=toggle(sweep.stops,s,$event)"/> {{s==='one'?1:2}}</label></div></FormField>
       <UnitIdRangeInput v-model="scope.units" policy="serial" :disabled="disabled"/>
      </template>
      <template v-else>

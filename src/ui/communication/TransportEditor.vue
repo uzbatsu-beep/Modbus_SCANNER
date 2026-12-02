@@ -34,7 +34,7 @@ function set<K extends keyof ModeDraft>(key:K,value:ModeDraft[K]){const m=model.
 <template><div class="transport-editor">
  <FormGrid><FormField :label="t('uiDcProtocol')"><UiSelect :model-value="model.mode" @update:model-value="selectMode" :options="options" :disabled="disabled"/></FormField></FormGrid>
  <p class="wb-muted">{{t("uiDcModeDraft")}}</p>
- <FormGroup v-if="isSerial(model.mode)" :label="t('uiDcSerial')"><SerialConfigEditor :model-value="active.serial" @update:model-value="set('serial',$event)" :mode="serialMode" :ports="ports" :disabled="disabled"/></FormGroup>
+ <FormGroup v-if="isSerial(model.mode)" :label="t('uiDcSerial')"><SerialConfigEditor :model-value="active.serial" @update:model-value="set('serial',$event)" :mode="serialMode" :ports="ports" :sweep="serialOnly" :disabled="disabled"/></FormGroup>
  <FormGroup v-else :label="t('uiDcEndpoint')"><EndpointInput :model-value="active.endpoint" @update:model-value="set('endpoint',$event)" :mode="networkMode" :scope-only="range" :disabled="disabled"/></FormGroup>
  <FormGroup v-if="model.mode==='tcp_tls'" :label="t('uiDcTls')"><FormGrid><FormField :label="t('uiDcCert')"><UiInput :model-value="active.tls.cert" @update:model-value="set('tls',{...active.tls,cert:$event})" :disabled="disabled" :invalid="!tls.ok"/></FormField><FormField :label="t('uiDcKey')"><UiInput :model-value="active.tls.key" @update:model-value="set('tls',{...active.tls,key:$event})" :disabled="disabled" :invalid="!tls.ok"/></FormField></FormGrid><ValidationMessage :error="tls.ok?undefined:tls.error"/><p class="wb-muted">{{t("uiDcTlsHint")}}</p></FormGroup>
  <UnitIdInput v-if="!range" :model-value="active.unit" @update:model-value="set('unit',$event)" :policy="unitPolicy(model.mode)" :disabled="disabled"/>

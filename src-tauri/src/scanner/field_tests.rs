@@ -619,3 +619,19 @@ async fn register_scan_preserves_discovery_records_and_resets_run_statistics() {
     assert_eq!(result.stats.requests_sent,1);
     assert_eq!(handle.progress().found,1);
 }
+
+#[tokio::test]
+async fn accumulation_preserves_record_but_updates_unreachable_probe() {
+    let fixture=test_slave(vec![Reply::Data,Reply::Exception(0x0b)]).await;
+    let handle=ScannerHandle::new();
+    handle.start(EventSink::null(),single_tcp(fixture.port,Vec::new()),safe_params(vec![3])).await.unwrap();
+    let first=handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    handle.start(EventSink::null(),single_tcp(fixture.port,Vec::new()),safe_params(vec![3])).await.unwrap();
+    let second=handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    observed(fixture).await;
+    assert_eq!(second.records.len(),1);
+    assert_eq!(second.records[0].last_seen_ms,first.records[0].last_seen_ms);
+    assert!(matches!(second.records[0].probes.get(&3),Some(ProbeResult::Exception{code:0x0b,..})));
+    assert_eq!(handle.progress().found,0);
+    assert_eq!(second.stats.responses_exception,1);
+}

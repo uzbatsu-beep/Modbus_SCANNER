@@ -121,6 +121,9 @@ pub struct TcpTransport {
 impl TcpTransport {
     /// Connect to a Modbus TCP server.
     pub async fn connect(config: TcpConfig) -> TransportResult<Self> {
+        // Load TLS configuration before opening a socket. Synchronous local
+        // credential file I/O is not part of the TCP/handshake network budget.
+        let tls_config=config.tls.as_ref().map(build_client_config).transpose().map_err(TransportError::Other)?;
         let addr = format!("{}:{}", config.host, config.port);
         let deadline=tokio::time::Instant::now()+config.connect_timeout;
         let stream = match tokio::time::timeout_at(deadline, TcpStream::connect(&addr)).await {
@@ -130,9 +133,8 @@ impl TcpTransport {
         // TCP_NODELAY: important for low-latency scanning.
         stream.set_nodelay(true)?;
 
-        let stream: Box<dyn AsyncStream> = match &config.tls {
-            Some(tls) => {
-                let client_config = build_client_config(tls).map_err(TransportError::Other)?;
+        let stream: Box<dyn AsyncStream> = match tls_config {
+            Some(client_config) => {
                 let domain = ServerName::try_from(config.host.clone())
                     .map_err(|e| TransportError::Other(format!("invalid TLS server name: {e}")))?;
                 let connector = TlsConnector::from(client_config);
@@ -423,5 +425,24 @@ mod rtu_over_tcp_regression_tests {
         ).await;
         assert!(matches!(result, Err(TransportError::Modbus(ModbusError::InvalidFrame(_)))));
         server.await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tls_deadline_tests {
+    use super::*;
+    #[tokio::test]
+    async fn accepted_tcp_connection_with_stalled_tls_handshake_times_out() {
+        let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port=listener.local_addr().unwrap().port();
+        let server=tokio::spawn(async move {
+            let (_socket,_)=listener.accept().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        });
+        let timeout=Duration::from_millis(150);
+        let result=TcpTransport::connect(TcpConfig{port,connect_timeout:timeout,tls:Some(TlsParams::default()),..Default::default()}).await;
+        assert!(matches!(result,Err(TransportError::Timeout(value)) if value==timeout));
+        server.abort();
+        let _=server.await;
     }
 }
