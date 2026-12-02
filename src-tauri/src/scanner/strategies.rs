@@ -734,7 +734,8 @@ impl IpRangeStrategy {
         let a: Ipv4Addr = from.parse().ok()?;
         let b: Ipv4Addr = to.parse().ok()?;
         let (a, b) = (u32::from(a), u32::from(b));
-        let (start, end) = if a <= b { (a, b) } else { (b, a) };
+        if a > b { return None; }
+        let (start, end) = (a, b);
         // Guard: max /16 worth of addresses (65536) to avoid OOM
         if end - start > 65535 {
             return None;
@@ -835,6 +836,16 @@ fn scan_wire(kind: crate::modbus::common::TransportKind, params: &ScanParams) ->
 pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn ScanStrategy + Send>, String> {
     // Central policy guard is reached by GUI, CLI and REST before any socket.
     let policy = IpPolicy::new(&params)?;
+    if !(50..=10000).contains(&params.timeout_ms) || params.retries > 5 ||
+        params.request_gap_ms > 1000 || !(1..=256).contains(&params.ip_concurrency) {
+        return Err("invalid scanner timing or concurrency".into());
+    }
+    for range in &params.register_plan {
+        let max = match range.function { 1 | 2 => 2000, 3 | 4 => 125, _ => 0 };
+        if range.quantity == 0 || range.quantity > max || u32::from(range.start)+u32::from(range.quantity)>65536 {
+            return Err("invalid scanner register plan".into());
+        }
+    }
     // Field safety invariant: discovery may issue only FC01..FC04. Never silently
     // skip unsupported codes or accept an empty probe plan. Adaptive register
     // scanning has an independently validated read-only FC.
@@ -854,6 +865,8 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             if !(1..=247).contains(&from) || !(1..=247).contains(&to) {
                 return Err("serial unit IDs must be 1..=247 (0 is broadcast)".into());
             }
+            if from > to { return Err("unit range must be ascending".into()); }
+            DeviceTarget::serial_target(port.clone(),mode,from).definition("Serial Scanner").map_err(|e|e.to_string())?;
             Ok(Box::new(UnitIdStrategy::new(port, mode, from, to, params)))
         },
         ScanTarget::SerialAuto { sweep } => {
@@ -863,6 +876,15 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             if sweep.discovery_unit_ids.iter().any(|&id| !(1..=247).contains(&id))
                 || !(1..=247).contains(&sweep.unit_from) || !(1..=247).contains(&sweep.unit_to) {
                 return Err("serial unit IDs must be 1..=247 (0 is broadcast)".into());
+            }
+            if sweep.unit_from>sweep.unit_to || sweep.baud_rates.contains(&0) ||
+                sweep.port_name.trim().is_empty() || sweep.port_name.trim()!=sweep.port_name {
+                return Err("invalid serial sweep settings".into());
+            }
+            for framing in &sweep.framings {
+                let serial=super::types::SerialPortParams{port_name:sweep.port_name.clone(),baud_rate:sweep.baud_rates[0],
+                    data_bits:framing.data_bits,parity:framing.parity,stop_bits:framing.stop_bits};
+                DeviceTarget::serial_target(serial,sweep.mode,sweep.unit_from).definition("Serial Auto").map_err(|e|e.to_string())?;
             }
             Ok(Box::new(BaudSweepStrategy::new(sweep, params)))
         }
@@ -875,6 +897,8 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             if !matches!(scan.function, 0x01..=0x04) {
                 return Err(format!("register scan only supports read FC01..FC04 (got {:#04x})", scan.function));
             }
+            let max = if scan.function<=2 {2000} else {125};
+            if scan.batch>max {return Err("register scan block size exceeds function limit".into());}
             Ok(Box::new(RegisterScanStrategy::new(scan, params)))
         }
         ScanTarget::IpRange {
@@ -904,9 +928,25 @@ pub fn build_strategy(target: ScanTarget, params: ScanParams) -> Result<Box<dyn 
             let unit_ids = if connection.wire()==WireFormat::Mbap { vec![1,255] } else { vec![1] };
             Ok(Box::new(IpRangeStrategy::new(connection, unit_ids, ips, params)))
         }
+        ScanTarget::NetworkRange { connection, from, to, unit_from, unit_to } => {
+            if connection.serial().is_some() || unit_from > unit_to {
+                return Err("invalid network transport or unit range".into());
+            }
+            let ips=IpRangeStrategy::parse_range(&from,&to).ok_or_else(||"invalid ascending IPv4 range (max 65536 addresses)".to_string())?;
+            let ips=policy.filter_range(ips)?;
+            connection.wire().validate_unit(unit_from).map_err(|e|e.to_string())?;
+            connection.wire().validate_unit(unit_to).map_err(|e|e.to_string())?;
+            // Endpoint host in the template must match the first requested IP.
+            if connection.endpoint()!=from {return Err("network range connection host must match from".into());}
+            connection.definition("Network Scanner").map_err(|e|e.to_string())?;
+            Ok(Box::new(IpRangeStrategy::new(connection,(unit_from..=unit_to).collect(),ips,params)))
+        }
         ScanTarget::SingleDevice { target, register_plan } => {
             policy.check_device(&target)?;
             target.definition("Single Device").map_err(|e|e.to_string())?;
+            for range in &register_plan {
+                if register_work(&target,range).is_none(){return Err("invalid single-device register plan".into());}
+            }
             let mut params = params;
             params.register_plan = register_plan;
             Ok(Box::new(SingleDeviceStrategy { target, params, fc_pos: 0 }))
@@ -1108,5 +1148,33 @@ mod exact_target_tests {
             }
             _=>panic!("expected TCP TLS"),
         }
+    }
+}
+
+#[cfg(test)]
+mod typed_network_range_tests {
+    use super::*;
+    use crate::communication::contract::NetworkEndpoint;
+    #[test]
+    fn exact_network_range_ignores_legacy_flags_and_validates_units() {
+        let connection=ConnectionConfig::TcpRtu{endpoint:NetworkEndpoint{host:"127.0.0.1".into(),port:Some(1502)},connect_timeout_ms:3200};
+        let target=ScanTarget::NetworkRange{connection,from:"127.0.0.1".into(),to:"127.0.0.2".into(),unit_from:1,unit_to:2};
+        let params=ScanParams{ip_allowlist:vec!["127.0.0.0/24".into()],probe_functions:vec![3],..Default::default()};
+        let mut scan=build_strategy(target.clone(),params.clone()).unwrap();
+        assert_eq!(scan.total(),4);
+        for _ in 0..4 {
+            let Some(WorkItem::Probe{target,..})=scan.next_item() else {panic!("missing probe")};
+            assert_eq!(target.connection.mode_name(),"tcp_rtu");
+            assert_eq!(target.port(),Some(1502));
+            assert_eq!(serde_json::to_value(&target.connection).unwrap()["connect_timeout_ms"],3200);
+        }
+        assert!(scan.next_item().is_none());
+        let mut invalid=target;
+        if let ScanTarget::NetworkRange{unit_to,..}=&mut invalid{*unit_to=255;}
+        assert!(build_strategy(invalid,params.clone()).is_err());
+        let mut invalid_params=params;
+        invalid_params.timeout_ms=49;
+        assert!(build_strategy(ScanTarget::SingleDevice{target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(502),1),register_plan:vec![]},invalid_params).is_err());
+        assert!(IpRangeStrategy::parse_range("127.0.0.2","127.0.0.1").is_none());
     }
 }

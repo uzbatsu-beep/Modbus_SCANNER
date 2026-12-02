@@ -597,3 +597,25 @@ async fn adaptive_register_abort_does_not_claim_full_coverage() {
     assert_eq!(progress.status,ScanStatus::Stopped);
     assert_eq!((progress.done,progress.total),(0,13));
 }
+
+#[tokio::test]
+async fn register_scan_preserves_discovery_records_and_resets_run_statistics() {
+    use super::types::{RegisterScanParams,RegisterScanMode};
+    let fixture=test_slave(vec![Reply::Data,Reply::Data]).await;
+    let handle=ScannerHandle::new();
+    let target=DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(fixture.port),1);
+    handle.start(EventSink::null(),single_tcp(fixture.port,Vec::new()),safe_params(vec![3])).await.unwrap();
+    let discovered=handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    assert_eq!(discovered.records.len(),1);
+    assert_eq!(discovered.records[0].probes.len(),1);
+    let scan=RegisterScanParams{target,function:3,start:12288,end:12300,mode:RegisterScanMode::Balanced,batch:0};
+    handle.start(EventSink::null(),ScanTarget::RegisterScan{scan},safe_params(vec![3])).await.unwrap();
+    let result=handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    observed(fixture).await;
+    assert_eq!(result.records.len(),1);
+    assert_eq!(result.records[0].probes.len(),1);
+    assert_eq!(result.records[0].registers.len(),13);
+    assert_eq!(result.records[0].first_seen_ms,discovered.records[0].first_seen_ms);
+    assert_eq!(result.stats.requests_sent,1);
+    assert_eq!(handle.progress().found,1);
+}

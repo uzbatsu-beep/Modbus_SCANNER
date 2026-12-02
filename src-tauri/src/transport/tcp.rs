@@ -122,7 +122,8 @@ impl TcpTransport {
     /// Connect to a Modbus TCP server.
     pub async fn connect(config: TcpConfig) -> TransportResult<Self> {
         let addr = format!("{}:{}", config.host, config.port);
-        let stream = match tokio::time::timeout(config.connect_timeout, TcpStream::connect(&addr)).await {
+        let deadline=tokio::time::Instant::now()+config.connect_timeout;
+        let stream = match tokio::time::timeout_at(deadline, TcpStream::connect(&addr)).await {
             Ok(res) => res?,
             Err(_) => return Err(TransportError::Timeout(config.connect_timeout)),
         };
@@ -135,8 +136,8 @@ impl TcpTransport {
                 let domain = ServerName::try_from(config.host.clone())
                     .map_err(|e| TransportError::Other(format!("invalid TLS server name: {e}")))?;
                 let connector = TlsConnector::from(client_config);
-                let tls_stream = tokio::time::timeout(
-                    config.connect_timeout,
+                let tls_stream = tokio::time::timeout_at(
+                    deadline,
                     connector.connect(domain, stream),
                 )
                 .await
