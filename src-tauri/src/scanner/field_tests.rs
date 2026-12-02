@@ -375,10 +375,11 @@ async fn default_ip_allowlist_blocks_network_before_socket_open() {
 }
 
 #[tokio::test]
-async fn quiet_mode_rates_retries_and_fc43_at_two_total_requests_per_second() {
-    // Responses are generated from incoming FC rather than assuming that
-    // concurrently scheduled discovery and FC43 requests have a fixed order.
-    let fixture = test_slave(vec![Reply::Data; 4]).await;
+async fn quiet_mode_rates_discovery_and_single_fc43_at_two_total_requests_per_second() {
+    // FT-02: two successful discovery functions on one device produce just
+    // one optional FC43. Retries are covered by quiet_mode_includes_retry_attempts.
+    // Replies follow incoming FC, not an assumed scheduling order.
+    let fixture = test_slave(vec![Reply::Data; 3]).await;
     let timestamps = fixture.arrivals.clone();
     let mut params = safe_params(vec![3, 4]);
     params.identify_devices = true;
@@ -386,7 +387,10 @@ async fn quiet_mode_rates_retries_and_fc43_at_two_total_requests_per_second() {
     params.ip_concurrency = 64;
     let results = scan(single_tcp(fixture.port, Vec::new()), params).await;
     let requests = observed(fixture).await;
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.iter().filter(|adu|adu[7]==0x2b).count(),1);
+    assert_eq!(requests.iter().filter(|adu|adu[7]==0x03).count(),1);
+    assert_eq!(requests.iter().filter(|adu|adu[7]==0x04).count(),1);
     assert_eq!(results.stats.responses_ok, 2);
     let times = timestamps.lock().unwrap();
     for times in times.windows(2) {
