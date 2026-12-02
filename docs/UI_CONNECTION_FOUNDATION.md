@@ -84,3 +84,17 @@ PR #39 merged at `096fe7d78dbb2dccf42426314238267cdbefbf57`, exact head `50eb74c
 - Wired mode snapshots into existing Scanner start and Manual request actions; restore visible connection fields from the corresponding saved mode without connecting automatically. Manual preserves read retries separately from single-shot write/RAW and captures the request before persisting. Scanner IP range saves normalized starting IP only (not scope history); serial sweep is not guessed. Legacy Scanner's global operation controls remain global until D.D.B; full seven-mode editor integration is still D.D.B/C. Inspector compares frozen access settings without request timing. No additional UI features.
 
 - Initial PR #40 CI [46412785109](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46412785109): Windows cargo check PASS, frontend register identity 3/3, measurement 3/3, workbench 21/21 PASS, Governance PASS; frontend typecheck and binding drift failed only on pending generated files. Imported exact ts-rs output for Config, ModeSettings and index from Windows job 141827696487. No placeholders remain. Re-run exact-head Windows gates before acceptance.
+
+## D.D.A.4 — scope and field evidence (2026-12-02)
+
+Maintainer approved adding FT-01–FT-03 to the single Foundation Closure PR. Baseline `d48ab5e393cfa4c67ea13080cbdeb4631656c85b` (PR #40 merged; CI 46413229499, QA 46413229745 and Preview 46413229481 PASS on PR head d8a5065a9671b8760e67cf495aa1197ce80853cc). No physical acceptance of that SHA claimed.
+
+Field screenshots dated 2026-12-01 (exact Preview SHA/build not established; displayed legacy device key): TCP MBAP 192.168.0.168:502 Unit 1 FC03 OK 40.2 ms; FC01/02/04 exception 01; Unit 255 all four primary probes exception 0B. Endpoint classification valid Modbus, 1 OK/7 exceptions, 8 primary probes in 2.8 s. Traffic 16 frames/transactions shown, including 8 FC43/MEI14 attempts returning exception 0B. Register scan FC03 addresses 12288–12300 inclusive, 13 values in one request, UI incorrectly 1/14 (7%) finished. Monitor FC03 0x3006: 18/18 successful, RTT avg/P95 37.80/46.25 ms, current 555, min/max 551/555. Evidence from screenshots, not a new test on the current PR.
+
+| ID | Approved correction | Evidence status |
+|---|---|---|
+| FT-01 | Gateway exceptions 0A/0B remain valid endpoint evidence, but do not create a downstream DeviceRecord; other valid exceptions remain limited-response evidence. | Implementation + loopback test added, pending CI |
+| FT-02 | FC43 only after positive data response, once per canonical device per scan, including concurrent probes; no FC43 for gateway-only responses. | Implementation + loopback test added, pending CI |
+| FT-03 | Adaptive progress uses unique resolved addresses (readable or conclusive singleton EXC02), not estimated requests; abort and unresolved timeouts must not claim 100%. Event/poll counts share source. | Implementation + loopback success/abort tests added, pending CI |
+
+FT-04 (preserve Discovery results when reading register map): D.D.B. FT-05 (trend scale), FT-06 (AVG display precision): Monitor integration. No additional PR for these observations. Complete foundation closure still requires RAW exclusive idle-cache retirement, unified TCP/TLS opening budget, strict timing validation, typed IP range contract, and CF-01–18 evidence. This initial commit is not closure or merge authorization.

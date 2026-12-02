@@ -69,6 +69,8 @@ pub struct EngineParams {
     /// refused/unreachable endpoints that never get to transmit a PDU.
     connect_gate: Option<Arc<QuietGate>>,
     network: Option<Arc<ScanNetwork>>,
+    // Shared by concurrent probes for the duration of one scan only.
+    identification_attempted: Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
 }
 
 /// Fixed-device scans borrow one shared worker; IP-range discovery uses transient workers.
@@ -201,6 +203,7 @@ impl EngineParams {
             quiet_gate: p.quiet_mode.then(|| Arc::new(QuietGate::new())),
             connect_gate: p.quiet_mode.then(|| Arc::new(QuietGate::new())),
             network: None,
+            identification_attempted: Default::default(),
         }
     }
 }
@@ -312,6 +315,7 @@ pub struct ScannerHandle {
     status_tx: watch::Sender<ScanStatus>,
     /// Shared results.
     results: Arc<RwLock<ScanResults>>,
+    progress_counts: Arc<RwLock<Option<(u64,u64)>>>,
 }
 
 impl Default for ScannerHandle {
@@ -330,6 +334,7 @@ impl ScannerHandle {
             control_tx: Mutex::new(None),
             status_tx,
             results: Arc::new(RwLock::new(ScanResults::default())),
+            progress_counts: Default::default(),
         }
     }
 
@@ -348,6 +353,7 @@ impl ScannerHandle {
             + results.stats.timeouts
             + results.stats.transport_errors)
             .min(total);
+        let (total,done) = (*self.progress_counts.read()).unwrap_or((total,done));
         ScanProgress {
             status: *self.status_tx.borrow(),
             total,
@@ -366,11 +372,13 @@ impl ScannerHandle {
     pub fn clear_results(&self) {
         let mut r = self.results.write();
         *r = ScanResults::default();
+        *self.progress_counts.write() = None;
     }
 
     /// Replace results from a loaded project (P3-04).
     pub fn set_results(&self, results: ScanResults) {
         *self.results.write() = results;
+        *self.progress_counts.write() = None;
     }
 
     /// Wait until the current scan reaches a terminal state (used by the CLI).
@@ -448,6 +456,7 @@ impl ScannerHandle {
                 ..Default::default()
             },
         };
+        *self.progress_counts.write() = Some(strategy.progress_counts(0));
         self.status_tx.send_replace(ScanStatus::Preparing);
 
         tokio::spawn(engine_task(
@@ -458,6 +467,7 @@ impl ScannerHandle {
             cancel_rx,
             (pause_tx, pause_rx),
             self.results.clone(),
+            self.progress_counts.clone(),
             self.status_tx.clone(),
             serial,
         ));
@@ -573,10 +583,10 @@ async fn engine_task(
     mut cancel_rx: watch::Receiver<bool>,
     (pause_tx, mut pause_rx): (watch::Sender<bool>, watch::Receiver<bool>),
     results: Arc<RwLock<ScanResults>>,
+    progress_counts: Arc<RwLock<Option<(u64,u64)>>>,
     status_tx: watch::Sender<ScanStatus>,
     mut serial_transport: Option<ManagedSerial>,
 ) {
-    let total = strategy.total();
     let request_gap = engine.request_gap;
     let ip_concurrency = engine.ip_concurrency;
     let mut done: u64 = 0;
@@ -763,7 +773,7 @@ async fn engine_task(
                     );
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), total, done, &results);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
             }
             item @ WorkItem::RegisterRead { .. } => {
                 let outcome = tokio::select! {
@@ -784,7 +794,7 @@ async fn engine_task(
                     }
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), total, done, &results);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
             }
         }
 
@@ -853,7 +863,7 @@ async fn engine_task(
                 }
             }
             done += 1;
-            emit_progress(&sink, *status_tx.borrow(), total, done, &results);
+            emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts);
             if !request_gap.is_zero() {
                 tokio::select! {
                     biased;
@@ -894,7 +904,7 @@ async fn engine_task(
         let mut current = results.write();
         current.stats.finished_ms = Some(now_ms());
     }
-    let status = if user_cancelled || stop_on_first {
+    let status = if user_cancelled || stop_on_first || strategy.aborted() {
         ScanStatus::Stopped
     } else {
         ScanStatus::Finished
@@ -908,11 +918,13 @@ async fn engine_task(
             "scan cancelled by user".into()
         } else if stop_on_first {
             "stopped after first device".into()
+        } else if strategy.aborted() {
+            "scan stopped by strategy; address coverage incomplete".into()
         } else {
             "scan completed".into()
         },
     });
-    emit_progress(&sink, status, total, done, &results);
+    emit_progress(&sink, status, strategy.progress_counts(done), &results, &progress_counts);
     let current = results.read();
     emit_event(&sink, &ScanEvent::Finished {
         total: done,
@@ -1134,10 +1146,16 @@ async fn execute_probe(
                 });
                 match verified {
                     Ok(result) => {
-                        let is_found = matches!(result, ProbeResult::Ok { .. } | ProbeResult::Exception { .. });
+                        // Gateway routing exceptions prove the endpoint speaks Modbus,
+                        // not that the downstream Unit ID is reachable.
+                        let is_found = match &result {
+                            ProbeResult::Ok { .. } => true,
+                            ProbeResult::Exception { code, .. } => !matches!(*code, 0x0a | 0x0b),
+                            _ => false,
+                        };
                         let is_ok = matches!(result, ProbeResult::Ok { .. });
                         let is_exception = matches!(result, ProbeResult::Exception { .. });
-                        if is_found {
+                        if is_ok || is_exception {
                             note_ip_status(
                                 sink,
                                 results,
@@ -1197,8 +1215,13 @@ async fn execute_probe(
                             if let Some(rec) = record {
                                 emit_event(sink, &ScanEvent::DeviceFound { record: rec });
                             }
-                            // P2-05: ask the device who it is (best-effort).
-                            identify_device(sink, serial_transport, target, results, &key, engine.clone()).await;
+                            // One optional FC43 attempt per confirmed device, even
+                            // when several network probes complete concurrently.
+                            let identify = is_ok && engine.identify_devices
+                                && engine.identification_attempted.lock().insert(key.clone());
+                            if identify {
+                                identify_device(sink, serial_transport, target, results, &key, engine.clone()).await;
+                            }
                             // The register plan is scheduled by the engine (it owns
                             // the strategy and the shared serial transport).
                             emit_probe_completed(sink, &key, function, &result);
@@ -1622,11 +1645,13 @@ fn emit_event(sink: &EventSink, event: &ScanEvent) {
 fn emit_progress(
     sink: &EventSink,
     status: ScanStatus,
-    total: u64,
-    done: u64,
+    counts: (u64,u64),
     results: &Arc<RwLock<ScanResults>>,
+    progress_counts: &Arc<RwLock<Option<(u64,u64)>>>,
 ) {
     let r = results.read();
+    *progress_counts.write() = Some(counts);
+    let (total,done) = counts;
     let progress = ScanProgress {
         status,
         total,

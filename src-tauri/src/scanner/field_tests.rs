@@ -534,3 +534,62 @@ async fn fixed_network_scanner_reuses_one_socket_across_functions(){
     let ids:std::collections::HashSet<_>=requests.iter().map(|r|u16::from_be_bytes([r[0],r[1]])).collect();
     assert_eq!(ids.len(),3);
 }
+
+#[tokio::test]
+async fn gateway_exceptions_classify_endpoint_without_creating_devices_or_identifying() {
+    let fixture = test_slave(vec![Reply::Exception(0x0a), Reply::Exception(0x0b)]).await;
+    let mut params = safe_params(vec![3,4]);
+    params.identify_devices = true;
+    let result = scan(single_tcp(fixture.port,Vec::new()),params).await;
+    let requests = observed(fixture).await;
+    assert_eq!(requests.len(),2);
+    assert!(result.records.is_empty());
+    assert_eq!(result.stats.responses_exception,2);
+    assert_eq!(result.ip_targets[0].class,IpTargetClass::ValidModbus);
+    assert_eq!(result.ip_targets[0].responses_exception,2);
+}
+
+#[tokio::test]
+async fn identification_attempted_once_after_successful_discovery() {
+    let fixture = test_slave(vec![Reply::Data;5]).await;
+    let mut params = safe_params(vec![1,2,3,4]);
+    params.identify_devices = true;
+    let result = scan(single_tcp(fixture.port,Vec::new()),params).await;
+    let requests = observed(fixture).await;
+    assert_eq!(requests.len(),5);
+    assert_eq!(requests.iter().filter(|adu|adu[7]==0x2b).count(),1);
+    assert_eq!(result.records.len(),1);
+    assert_eq!(result.stats.responses_ok,4);
+}
+
+#[tokio::test]
+async fn adaptive_register_progress_counts_addresses_not_transactions() {
+    use super::types::{RegisterScanParams,RegisterScanMode,ScanStatus};
+    let fixture = test_slave(vec![Reply::Data]).await;
+    let scan = RegisterScanParams { target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(fixture.port),1),
+        function:3,start:12288,end:12300,mode:RegisterScanMode::Balanced,batch:0 };
+    let handle=ScannerHandle::new();
+    handle.start(EventSink::null(),ScanTarget::RegisterScan{scan},safe_params(vec![3])).await.unwrap();
+    let result=handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    observed(fixture).await;
+    assert_eq!(result.records[0].registers.len(),13);
+    assert_eq!(result.stats.requests_sent,1);
+    let progress=handle.progress();
+    assert_eq!(progress.status,ScanStatus::Finished);
+    assert_eq!((progress.done,progress.total),(13,13));
+}
+
+#[tokio::test]
+async fn adaptive_register_abort_does_not_claim_full_coverage() {
+    use super::types::{RegisterScanParams,RegisterScanMode,ScanStatus};
+    let fixture=test_slave(vec![Reply::Exception(0x01)]).await;
+    let scan=RegisterScanParams{target:DeviceTarget::tcp_mbap("127.0.0.1".into(),Some(fixture.port),1),
+        function:3,start:12288,end:12300,mode:RegisterScanMode::Balanced,batch:0};
+    let handle=ScannerHandle::new();
+    handle.start(EventSink::null(),ScanTarget::RegisterScan{scan},safe_params(vec![3])).await.unwrap();
+    handle.wait_finished(Duration::from_secs(4)).await.unwrap();
+    observed(fixture).await;
+    let progress=handle.progress();
+    assert_eq!(progress.status,ScanStatus::Stopped);
+    assert_eq!((progress.done,progress.total),(0,13));
+}
