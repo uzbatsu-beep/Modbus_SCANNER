@@ -9,6 +9,7 @@ import { FC } from "@/types/ipc";
 import { useScannerStore } from "@/stores/scanner";
 
 const params = defineModel<ScanParams>({ required: true });
+const props=defineProps<{live?:boolean;register?:boolean;disabled?:boolean}>();
 
 const scanner = useScannerStore();
 
@@ -51,65 +52,65 @@ function toggleProbe(fc: number) {
   <div class="panel">
     <div class="panel-title">{{ t("scanParamsTitle") }}</div>
 
-    <FormGrid >
-      <FormField :label='t("timeout")'><input v-model.number="params.timeout_ms" type="number" min="50" max="10000" :disabled="scanner.isRunning" /></FormField>
-      <FormField :label='t("gap")'><input v-model.number="params.request_gap_ms" type="number" min="0" max="1000" :disabled="scanner.isRunning" /></FormField>
+    <FormGrid v-if="!live">
+      <FormField :label='t("timeout")'><input v-model.number="params.timeout_ms" type="number" min="50" max="10000" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
+      <FormField :label='t("gap")'><input v-model.number="params.request_gap_ms" type="number" min="0" max="1000" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
     </FormGrid>
 
     <FormGrid >
-      <FormField :label='t("retries")'><input v-model.number="params.retries" type="number" min="0" max="5" :disabled="scanner.isRunning" /></FormField>
-      <FormField :label='t("ipConcurrency")'><input v-model.number="params.ip_concurrency" type="number" min="1" max="256" :disabled="scanner.isRunning" /></FormField>
+      <FormField v-if="!live" :label='t("retries")'><input v-model.number="params.retries" type="number" min="0" max="5" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
+      <FormField :label='t("ipConcurrency")'><input v-model.number="params.ip_concurrency" type="number" min="1" max="256" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
     </FormGrid>
 
     <FormGrid >
-      <FormField :label='t("otQuietMode")'><input type="checkbox" v-model="params.quiet_mode" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("otQuietMode")'><input type="checkbox" v-model="params.quiet_mode" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
       <span class="hint">{{ t("otQuietHint") }}</span>
     </FormGrid>
 
     <FormGrid >
-      <FormField :label='t("otAllowlist")'><input v-model="allowlistText" class="wide" placeholder="192.168.1.0/24, 10.0.0.5" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("otAllowlist")'><input v-model="allowlistText" class="wide" placeholder="192.168.1.0/24, 10.0.0.5" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
     </FormGrid>
     <FormGrid >
-      <FormField :label='t("otExclusions")'><input v-model="exclusionsText" class="wide" placeholder="192.168.1.254" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("otExclusions")'><input v-model="exclusionsText" class="wide" placeholder="192.168.1.254" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
     </FormGrid>
     <div class="hint">{{ t("otAllowlistHint") }}</div>
 
-    <FormGrid >
+    <FormGrid v-if="!register">
       <label>{{ t("probeFcs") }}</label>
       <label v-for="fc in READ_FCS" :key="fc" class="check">
         <input
           type="checkbox"
           :checked="params.probe_functions.includes(fc)"
-          :disabled="scanner.isRunning"
+          :disabled="(!scanner.canStart||props.disabled)"
           @change="toggleProbe(fc)"
         />
         {{ fcLabel(fc) }}
       </label>
     </FormGrid>
 
-    <FormGrid >
-      <FormField :label='t("stopFirst")'><input type="checkbox" v-model="params.stop_on_first" :disabled="scanner.isRunning" /></FormField>
-      <FormField :label='t("identify")'><input type="checkbox" v-model="params.identify_devices" :disabled="scanner.isRunning" /></FormField>
+    <FormGrid v-if="!register">
+      <FormField :label='t("stopFirst")'><input type="checkbox" v-model="params.stop_on_first" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
+      <FormField :label='t("identify")'><input type="checkbox" v-model="params.identify_devices" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
       <span class="hint">{{ t("identifyHint") }}</span>
     </FormGrid>
 
-    <FormGrid >
-      <FormField :label='t("tcpAdu")'><select v-model="tcpFraming" :disabled="scanner.isRunning">
+    <FormGrid v-if="!live">
+      <FormField :label='t("tcpAdu")'><select v-model="tcpFraming" :disabled="(!scanner.canStart||props.disabled)">
         <option value="mbap">{{ t("mbap") }}</option>
         <option value="rtu">{{ t("rtuOverTcp") }}</option>
       </select></FormField>
-      <FormField :label='t("udpMbap")'><input type="checkbox" v-model="params.udp_mbap" :disabled="scanner.isRunning" /></FormField>
+      <FormField :label='t("udpMbap")'><input type="checkbox" v-model="params.udp_mbap" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
       <span class="hint">{{ t("tcpAduHint") }}</span>
     </FormGrid>
 
-    <FormGrid >
-      <FormField :label='t("tlsTitle")'><input type="checkbox" v-model="tlsEnabled" :disabled="scanner.isRunning" /></FormField>
+    <FormGrid v-if="!live">
+      <FormField :label='t("tlsTitle")'><input type="checkbox" v-model="tlsEnabled" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
       <span class="hint">{{ t("tlsHint") }}</span>
     </FormGrid>
 
-    <FormGrid v-if="tlsEnabled" >
-      <FormField :label='t("tlsCert")'><input v-model="params.tls!.client_cert" class="wide" placeholder="client.pem" :disabled="scanner.isRunning" /></FormField>
-      <FormField :label='t("tlsKey")'><input v-model="params.tls!.client_key" class="wide" placeholder="client.key" :disabled="scanner.isRunning" /></FormField>
+    <FormGrid v-if="!live&&tlsEnabled" >
+      <FormField :label='t("tlsCert")'><input v-model="params.tls!.client_cert" class="wide" placeholder="client.pem" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
+      <FormField :label='t("tlsKey")'><input v-model="params.tls!.client_key" class="wide" placeholder="client.key" :disabled="(!scanner.canStart||props.disabled)" /></FormField>
     </FormGrid>
 
     <div class="hint">

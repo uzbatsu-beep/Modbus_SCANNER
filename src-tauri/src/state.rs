@@ -286,6 +286,9 @@ pub struct ModeSettings {
     pub response_timeout_ms: u32,
     pub read_retries: u8,
     pub request_gap_ms: u32,
+    /// Last discovery scope for this mode; absent in older config and Manual.
+    #[serde(default)]
+    pub scan_scope: Option<crate::scanner::types::ScanTarget>,
 }
 
 fn validate_modes(settings: &[ModeSettings]) -> Result<(), String> {
@@ -432,7 +435,7 @@ mod mode_persistence_tests {
             ConnectionConfig::UdpMbap{endpoint:endpoint.clone()},
             ConnectionConfig::UdpRtu{endpoint},
         ];
-        let scanner_modes=modes.into_iter().enumerate().map(|(i,connection)|ModeSettings{target:DeviceTarget{connection,unit_id:1},response_timeout_ms:500+i as u32*100,read_retries:2,request_gap_ms:20}).collect::<Vec<_>>();
+        let scanner_modes=modes.into_iter().enumerate().map(|(i,connection)|ModeSettings{target:DeviceTarget{connection,unit_id:1},response_timeout_ms:500+i as u32*100,read_retries:2,request_gap_ms:20,scan_scope:None}).collect::<Vec<_>>();
         let manual_modes=vec![ModeSettings{response_timeout_ms:1500,read_retries:0,request_gap_ms:0,..scanner_modes[2].clone()}];
         let cfg=Config{language:"en".into(),theme:"light".into(),scanner_modes,manual_modes,..Default::default()};
         cfg.validate().unwrap();

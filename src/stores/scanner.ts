@@ -76,6 +76,7 @@ export const useScannerStore = defineStore("scanner", {
             "info",
             `finished: done=${e.total} found=${e.found} errors=${e.errors} in ${e.elapsed_ms}ms`
           );
+          this.refreshDevicesSafe();
           break;
       }
     },
@@ -114,13 +115,15 @@ export const useScannerStore = defineStore("scanner", {
     async start(target: Parameters<typeof api.scanner.start>[0], params: ScanParams) {
       // Set the optimistic state *before* awaiting IPC. A very short scan may
       // already finish by the time the start command returns.
-      const previous = this.status;
+      const previous = this.status, previousProgress=this.progress;
+      this.progress=null;
       this.status = "preparing";
       try {
         await api.scanner.start(target, params);
         this.addLog("info", "scan started");
       } catch (error) {
         this.status = previous;
+        this.progress=previousProgress;
         throw error;
       }
     },
