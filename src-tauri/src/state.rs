@@ -298,6 +298,33 @@ fn validate_modes(settings: &[ModeSettings]) -> Result<(), String> {
         if !(50..=10000).contains(&entry.response_timeout_ms) || entry.read_retries > 5 || entry.request_gap_ms > 1000 {
             return Err("invalid saved transport timing".into());
         }
+        // Scope is a last-used draft, not authorization to scan; validate
+        // mode identity and bounds without allocating or doing network I/O.
+        if let Some(scope)=&entry.scan_scope {
+            use crate::scanner::types::ScanTarget;
+            match scope {
+                ScanTarget::NetworkRange{connection,from,to,unit_from,unit_to} => {
+                    let a=from.parse::<std::net::Ipv4Addr>().map_err(|_|"invalid saved IPv4 scope")?;
+                    let b=to.parse::<std::net::Ipv4Addr>().map_err(|_|"invalid saved IPv4 scope")?;
+                    let (a,b)=(u32::from(a),u32::from(b));
+                    if connection.serial().is_some() || a>b || b-a>65535 || connection.endpoint()!=from ||
+                        connection.access_key()!=entry.target.connection.access_key() || *unit_from!=entry.target.unit_id || unit_from>unit_to {
+                        return Err("invalid saved network scope".into());
+                    }
+                    connection.wire().validate_unit(*unit_from).map_err(|e|e.to_string())?;
+                    connection.wire().validate_unit(*unit_to).map_err(|e|e.to_string())?;
+                }
+                ScanTarget::UnitIdRange{from,to,port,mode}=>{
+                    let c=crate::communication::contract::ConnectionConfig::serial_mode(port.clone(),*mode);
+                    if *from!=entry.target.unit_id || from>to || c.access_key()!=entry.target.connection.access_key(){
+                        return Err("invalid saved serial scope".into());
+                    }
+                    c.wire().validate_unit(*from).map_err(|e|e.to_string())?;
+                    c.wire().validate_unit(*to).map_err(|e|e.to_string())?;
+                }
+                _=>return Err("saved discovery scope must be an explicit range".into()),
+            }
+        }
         if !modes.insert(entry.target.connection.mode_name()) {
             return Err("duplicate saved transport mode".into());
         }

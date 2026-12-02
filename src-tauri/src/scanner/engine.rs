@@ -774,7 +774,7 @@ async fn engine_task(
                     );
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             }
             item @ WorkItem::RegisterRead { .. } => {
                 let outcome = tokio::select! {
@@ -795,7 +795,7 @@ async fn engine_task(
                     }
                 }
                 done += 1;
-                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine);
+                emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             }
         }
 
@@ -864,7 +864,7 @@ async fn engine_task(
                 }
             }
             done += 1;
-            emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine);
+            emit_progress(&sink, *status_tx.borrow(), strategy.progress_counts(done), &results, &progress_counts, &engine.seen_devices);
             if !request_gap.is_zero() {
                 tokio::select! {
                     biased;
@@ -895,6 +895,7 @@ async fn engine_task(
     }
     // Release the fixed lease before publishing the terminal status; other
     // clients keep their own leases and the normal bounded idle cache remains.
+    let seen_devices=engine.seen_devices.clone();
     drop(engine);
     // Drop transports and close the control receiver before the terminal
     // watch update. A caller may restart immediately after wait_finished().
@@ -925,11 +926,11 @@ async fn engine_task(
             "scan completed".into()
         },
     });
-    emit_progress(&sink, status, strategy.progress_counts(done), &results, &progress_counts, &engine);
+    emit_progress(&sink, status, strategy.progress_counts(done), &results, &progress_counts, &seen_devices);
     let current = results.read();
     emit_event(&sink, &ScanEvent::Finished {
         total: done,
-        found: engine.seen_devices.lock().len() as u64,
+        found: seen_devices.lock().len() as u64,
         errors: current.stats.timeouts + current.stats.transport_errors,
         elapsed_ms: current.stats.elapsed_ms(),
     });
@@ -1651,11 +1652,11 @@ fn emit_progress(
     counts: (u64,u64),
     results: &Arc<RwLock<ScanResults>>,
     progress_counts: &Arc<RwLock<Option<(u64,u64,u64)>>>,
-    engine: &EngineParams,
+    seen_devices: &Arc<parking_lot::Mutex<std::collections::HashSet<String>>>,
 ) {
     let r = results.read();
     let (total,done) = counts;
-    let found=engine.seen_devices.lock().len() as u64;
+    let found=seen_devices.lock().len() as u64;
     *progress_counts.write() = Some((total,done,found));
     let progress = ScanProgress {
         status,

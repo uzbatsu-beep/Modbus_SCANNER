@@ -109,3 +109,21 @@ PR #41 merged at `aa242c905b193d86c2a6322b1422f70ba456c179`; exact head 516fb513
 - TCP socket connect and TLS handshake share one absolute deadline (no duplicated timeout). FT-04 accumulated canonical DeviceRecord data; per-run IP classifications, request statistics and found count reset. Explicit clear remains separate. Added targeted typed range and accumulation regressions. All tests pending execution on new head.
 
 - Single Scanner workspace uses existing TransportEditor, EndpointInput, SerialConfigEditor, IpRangeInput, TimingEditor, UnitIdRangeInput, AddressRangeInput, FunctionCodeSelect and primitives. Discovery uses NetworkRange; Register Scan uses DeviceTarget and optionally the selected device; Auto preserves existing sweep engine and explicit baud/parity candidates. Legacy flags hidden in live UI. Explicit read-only Serial diagnostic retained. Local/global Stop/Pause/Resume preserved. Save successful starts to independent mode entries, including optional discovery scope (legacy config defaults to null). Restore normalized ranges and mode timing, no auto-connect. Serial Auto guesses are not persisted. New generated ScanTarget/ModeSettings output must be committed from ts-rs before review. No local Cargo available.
+
+### SI verification checkpoint
+Initial Backend CI 46817265503: Frontend and Governance PASS, cargo check E0382 (progress read after drop(engine)). Preserve deliberate connection cleanup: clone only run-local seen-device counter before dropping EngineParams and pass that to terminal progress; no extended transport lease. Added offline draft/IPC regression tests and persisted scope validation. New exact-head results and actual generated files still pending.
+
+| ID | Planned verification | Evidence status |
+|---|---|---|
+| SI-01 | Seven-mode editor and exact IPC | implementation; tests pending |
+| SI-02 | Independent modes and discovery scope restoration | implementation; tests pending |
+| SI-03 | COM enumeration and serial framing | implementation; Windows manual pending |
+| SI-04 | Single IP/range/CIDR and scope validation | implementation; tests pending |
+| SI-05 | Strict timing, common TCP/TLS deadline | implementation; tests pending |
+| SI-06 | Unit ranges and framing boundaries | implementation; tests pending |
+| SI-07 | Serial Auto | existing engine, new form; manual pending |
+| SI-08 | Register map DEC/HEX/Reference | implementation; manual pending |
+| SI-09 | FT-01–03 exact-build physical retest | NOT RUN |
+| SI-10 | FT-04 accumulated records, current-run statistics | implementation; tests pending |
+| SI-11 | Pause/Resume/Stop and leases | existing controls, regression pending |
+| SI-12 | Exact-head Windows CI/QA/Preview | NOT RUN |

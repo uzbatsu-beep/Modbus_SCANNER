@@ -35,3 +35,6 @@ RU: формат проекта v3 хранит точную конфигура�
 ## D.D.A.3 — canonical access and saved mode settings
 
 `DeviceRecord.key = dev3:<mode>:<SHA-256 access tuple>:<unit>`. Effective port, normalized host/COM alias, serial framing and configured TLS path pair determine access; connect/response timeouts and retries do not. Resource ownership is still separate. Configured path identity is not certificate-content identity. Project v3 validates current/history keys and duplicates; provisional coarse-key v3 files are rejected unchanged, as are v1/v2. Missing devices leave tags unresolved. The `config-v2.json` file now stores separate `scanner_modes`/`manual_modes` vectors of last-used `ModeSettings`, with strict validation and empty defaults for earlier settings. No automatic connection when loading. Full editor migration remains D.D.B/C.
+
+### D.D.B accumulated Scanner results
+Project device records accumulate by canonical DeviceTarget key: successful probe and register reads update the corresponding address space without replacing other records or prior probe data. ScanStats, current-run found count and IP classifications reset at start; device table counts are cumulative. Stored ModeSettings optionally contain the last validated discovery scope per mode. This does not grant permission for a later scan: current allowlist and scope validation are mandatory.

@@ -25,7 +25,7 @@ import {useSettingsStore} from "@/stores/settings";
 import {useDevicesStore} from "@/stores/devices";
 import {useSerialStore} from "@/stores/serial";
 import {api} from "@/api/mod";
-import {BAUD_RATES,type ScanParams,type ScanTarget,type RegisterScanMode,type SerialFraming,type ParitySerde} from "@/types/ipc";
+import {BAUD_RATES,type DeviceTarget,type ScanParams,type ScanTarget,type RegisterScanMode,type SerialFraming,type ParitySerde} from "@/types/ipc";
 import {scannerModeSettings} from "@/types/modeSettings";
 import {makeScannerDraft,loadTarget,discoveryFromDraft,deviceFromDraft,scanTiming} from "@/types/scannerDraft";
 import {isSerial,unitPolicy,parseIpRange,parseSerial} from "@/domain/validation/communication";
@@ -57,7 +57,7 @@ function chooseStrategy(v:string){if(v==="quick"||v==="balanced"||v==="deep")str
 function toggle<T>(list:T[],value:T,on:boolean){return on?Array.from(new Set([...list,value])):list.filter(x=>x!==value);}
 function useSelected(){
  if(!devices.selected)return;
- const target=JSON.parse(JSON.stringify(devices.selected.target));
+ const target=JSON.parse(JSON.stringify(devices.selected.target)) as DeviceTarget;
  work.value.transport.mode=target.connection.mode;
  loadTarget(work.value.transport.drafts[target.connection.mode],target);
  kind.value="register";
