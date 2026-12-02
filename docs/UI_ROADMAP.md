@@ -63,3 +63,6 @@ PR #37 initial checkpoint merged with successful Windows-first gates. D.D.A cont
 D.D.A.2b unified target and common decoder follow PR #38 merge. Project v3 schema boundary accompanies the incompatible target shape. D.D.A.3 completes identity and mode persistence; D.D.A.4 verifies CF matrix. No UI redesign or additional feature scope.
 
 D.D.A.3 (PR #40): canonical device/access identity, Project v3 identity validation, independent per-tool mode settings and targeted regressions. D.D.A.4 remains final CF evidence; no new UI redesign or release scope.
+
+### D.D.A.4 — field corrections approved 2026-12-02
+Include FT-01 gateway exception classification, FT-02 one-shot device identification, FT-03 adaptive address progress in the single Foundation Closure PR. FT-04 retained for D.D.B; FT-05–06 retained for Monitor integration. See [field evidence and scope](UI_CONNECTION_FOUNDATION.md#dda4--scope-and-field-evidence-2026-12-02). No new feature scope or separate field-fix PR.

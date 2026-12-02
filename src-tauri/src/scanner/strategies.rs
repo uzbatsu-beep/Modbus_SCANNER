@@ -72,6 +72,10 @@ pub trait ScanStrategy: Send {
     /// Estimated total work item count (for progress).
     fn total(&self) -> u64;
 
+    /// Adaptive strategies report resolved address coverage instead of request count.
+    fn progress_counts(&self, done: u64) -> (u64, u64) { (self.total(), done) }
+    fn aborted(&self) -> bool { false }
+
     /// Poll the next work item. `None` = strategy exhausted.
     fn next_item(&mut self) -> Option<WorkItem>;
 
@@ -413,6 +417,8 @@ pub struct RegisterScanStrategy {
     queue: std::collections::VecDeque<Block>,
     singles_queued: std::collections::HashSet<u16>,
     readable: std::collections::HashSet<u16>,
+    // Successful reads or conclusive single-address Illegal Data Address.
+    resolved: std::collections::HashSet<u16>,
     timeouts_in_row: u32,
     aborted: bool,
 }
@@ -510,6 +516,7 @@ impl RegisterScanStrategy {
             queue,
             singles_queued: std::collections::HashSet::new(),
             readable: std::collections::HashSet::new(),
+            resolved: std::collections::HashSet::new(),
             timeouts_in_row: 0,
             aborted: false,
         }
@@ -518,9 +525,14 @@ impl RegisterScanStrategy {
 
 impl ScanStrategy for RegisterScanStrategy {
     fn total(&self) -> u64 {
-        // Initial blocks plus the worst-case edge refinement.
-        (self.spec.end.saturating_sub(self.spec.start) as u64) + 2
+        u64::from(self.spec.end) - u64::from(self.spec.start) + 1
     }
+
+    fn progress_counts(&self, _done: u64) -> (u64, u64) {
+        (self.total(), self.resolved.len() as u64)
+    }
+
+    fn aborted(&self) -> bool { self.aborted }
 
     fn next_item(&mut self) -> Option<WorkItem> {
         if self.aborted {
@@ -548,6 +560,7 @@ impl ScanStrategy for RegisterScanStrategy {
                 let answered = values.len().min(quantity as usize);
                 for i in 0..answered {
                     self.readable.insert(start + i as u16);
+                    self.resolved.insert(start + i as u16);
                 }
                 // Rare: device returned fewer values than requested.
                 if answered < quantity as usize {
@@ -560,6 +573,14 @@ impl ScanStrategy for RegisterScanStrategy {
                 self.timeouts_in_row = 0;
                 if code == 0x01 || code == 0x03 {
                     // Function unsupported / illegal value: nothing more to scan.
+                    self.aborted = true;
+                    self.queue.clear();
+                } else if code == 0x02 && quantity == 1 {
+                    // Definitively unavailable address; covered, not readable.
+                    self.resolved.insert(start);
+                } else if matches!(code, 0x0a | 0x0b) {
+                    // Gateway cannot reach the unit: do not amplify the failure
+                    // by recursively splitting addresses.
                     self.aborted = true;
                     self.queue.clear();
                 } else {
