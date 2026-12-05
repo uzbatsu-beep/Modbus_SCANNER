@@ -10,6 +10,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Scanner and IPC integration (PR #37–42)
+- Seven tagged transport modes, canonical DeviceTarget and device keys, project v3 validation and independent per-tool mode settings.
+- Unified Scanner workspace: Discovery, Serial Auto, Register Scanner; typed IPv4 ranges, shared TCP/TLS opening deadline, strict read-only validation.
+- FT-01 gateway exception classification, FT-02 one-shot FC43, FT-03 resolved-address progress, FT-04 accumulated device records and per-run statistics.
+- Build 37.1 automated gates PASS; manual acceptance ongoing, no release or physical PASS. [Evidence](docs/UI_CONNECTION_FOUNDATION.md).
+
 ### Workbench shell (PR #16)
 - Compact two-level header, explorer, contextual inspector, resizable and collapsible panels, dock and saved layout; preserve existing themes and workflows.
 - Results tabs retain monitor state during navigation; actual version and monitor metrics in status bar. No transport changes.
@@ -182,6 +188,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Release status convention / Как читать версии
 
-**Unreleased** entries describe work prepared in development branches or merged toward the next release; they are **not proof of published binaries**. The [latest published release](https://github.com/uzbatsu-beep/Modbus_SCANNER/releases) is the authoritative source of downloadable versions. As observed on 2026-11-21, v1.0.0 is public, `1.0.1` remains in source manifests, and PR #10 is still open. See [current audit](docs/AUDIT_2026-11-21.md).
+**Unreleased** entries describe work prepared in development branches or merged toward the next release; they are **not proof of published binaries**. The [latest published release](https://github.com/uzbatsu-beep/Modbus_SCANNER/releases) is the authoritative source of downloadable versions. As verified on 2026-12-05, v1.0.0 remains published, 1.0.1 remains unreleased and no PR is open at the audit baseline. See [current audit](docs/AUDIT_2026-12-05.md).
 
 Раздел **Unreleased** не означает публикацию установщика или подтверждённую приёмку на оборудовании. Для этого проверяются GitHub Releases, конкретный SHA, CI, QA и отдельный протокол физического стенда.

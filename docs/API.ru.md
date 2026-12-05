@@ -368,3 +368,6 @@ await api.scanner.start(
 ## Communication metrics (PR #15)
 
 В MonitorSample добавлен timing (TransactionTiming), в MonitorUpdate — metrics (CommunicationSnapshot). Пакеты диагностики поступают каждые 200 мс даже без новых измерений. Подробные определения и формат журнала: [COMMUNICATION_METRICS](COMMUNICATION_METRICS.md).
+
+## D.D.B — типизированный Scanner
+NetworkRange содержит ConnectionConfig, from/to (включительно IPv4), unit_from/unit_to. Host шаблона равен from; сохраняются framing, порт, TLS и Connect Timeout. Максимум 65536 IP; allowlist/exclusions сохраняются. Старый IpRange оставлен для CLI/REST. TCP и TLS handshake используют общий deadline; Response Timeout независим. DeviceRecord накапливаются, статистика относится к текущему проходу. ModeSettings.scan_scope — необязательная сохранённая область Discovery. См. [API EN](API.md) и [приёмку](UI_CONNECTION_FOUNDATION.md).
