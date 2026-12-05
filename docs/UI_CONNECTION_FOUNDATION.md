@@ -2,7 +2,7 @@
 
 Approved 2026-11-30; [ADR-015](adr/015-unified-ipc-connection-foundation.md). Baseline `258750edab796ad84b8f72fcb9b619b86175c6e5`. No new live transport capability is claimed at checkpoint creation.
 
-## Audit evidence / blockers
+## Historical audit evidence / blockers at D.D.A start
 
 - `scanner/types.rs`: DeviceTarget carries coarse kind, endpoint, port, Unit ID, serial and serial_mode; ManualTarget duplicates it. ScanParams holds tcp_framing, udp_mbap and tls globally. No configurable connect timeout in current IPC.
 - `commands/modbus_cmd.rs`: fixed TCP MBAP / UDP RTU definitions and coarse RAW size/broadcast/decode rules. `scanner/monitor.rs`: same network defaults. `scanner/engine.rs`: network configuration derived from global ScanParams; multiple coarse device-key construction sites.
@@ -12,7 +12,7 @@ Approved 2026-11-30; [ADR-015](adr/015-unified-ipc-connection-foundation.md). Ba
 - `transport/tcp.rs`: TLS handshake uses configured connect timeout separately from TCP connection establishment; worker bounds total opening by MAX_OPEN. Confirm combined timeout semantics at D.D.A.2; do not claim total opening budget yet.
 - D.C validated IPv4/ASCII hostname UI fixture. IPv6 and IDN were deferred there; new contract validation initially follows that fixture, preserving old live paths until cutover. Do not silently remove previously supported endpoints at cutover.
 
-## CF acceptance matrix
+## CF acceptance matrix (initial baseline; closure still open)
 | ID | Criterion | Initial status |
 |---|---|---|
 | CF-01 | Seven tagged modes serialize/deserialize without information loss | NOT RUN |
@@ -115,17 +115,32 @@ Initial Backend CI 46817265503: Frontend and Governance PASS, cargo check E0382 
 
 | ID | Planned verification | Evidence status |
 |---|---|---|
-| SI-01 | Seven-mode editor and exact IPC | implementation; tests pending |
-| SI-02 | Independent modes and discovery scope restoration | implementation; tests pending |
-| SI-03 | COM enumeration and serial framing | implementation; Windows manual pending |
-| SI-04 | Single IP/range/CIDR and scope validation | implementation; tests pending |
-| SI-05 | Strict timing, common TCP/TLS deadline | implementation; tests pending |
-| SI-06 | Unit ranges and framing boundaries | implementation; tests pending |
-| SI-07 | Serial Auto | existing engine, new form; manual pending |
-| SI-08 | Register map DEC/HEX/Reference | implementation; manual pending |
-| SI-09 | FT-01–03 exact-build physical retest | NOT RUN |
-| SI-10 | FT-04 accumulated records, current-run statistics | implementation; tests pending |
-| SI-11 | Pause/Resume/Stop and leases | existing controls, regression pending |
-| SI-12 | Exact-head Windows CI/QA/Preview | NOT RUN |
+| SI-01 | Seven-mode editor and exact IPC | PASS 6/6 manual |
+| SI-02 | Independent modes and discovery scope restoration | PARTIAL PASS 5/5 drafts; restart pending |
+| SI-03 | COM enumeration and serial framing | PASS 7/7 manual |
+| SI-04 | Single IP/range/CIDR and scope validation | NOT RUN (manual) |
+| SI-05 | Strict timing, common TCP/TLS deadline | NOT RUN (manual) |
+| SI-06 | Unit ranges and framing boundaries | NOT RUN (manual) |
+| SI-07 | Serial Auto | NOT RUN (manual) |
+| SI-08 | Register map DEC/HEX/Reference | NOT RUN (manual) |
+| SI-09 | FT-01–03 exact-build physical retest | NOT RUN (physical) |
+| SI-10 | FT-04 accumulated records, current-run statistics | NOT RUN (manual) |
+| SI-11 | Pause/Resume/Stop and leases | NOT RUN (manual) |
+| SI-12 | Exact-head Windows CI/QA/Preview | PASS (automated) |
 
 - CI 46817916838: Windows cargo check PASS; Frontend register identity 3/3, measurement 3/3, workbench 23/23 PASS, Governance PASS. Both drift and frontend typecheck failed because committed generated ScanTarget/ModeSettings were still old. Imported exact ts-rs output from job 143244089735; no manual editing of generated files. Also completed FT-04 latest-probe failure updates without discarding historical device/register data; Serial Auto now explicitly supports framing/stop-bit candidates per serial mode, not just parity and baud. Added loopback unreachable-device and TLS stall regressions. Local credential file I/O occurs before the shared network connection deadline. Final exact-head CI/QA/Preview pending.
+
+### Current acceptance evidence — 2026-12-05
+## D.D.B Windows acceptance — Build 37.1
+PR #42 merged at `238112d3010595a88924c34830d0b2c46e0a3953`; Preview source `3f56f7f31bfa9bd2f521a07dd64e6caacda9b97b` has identical Git tree `ee526a7d2dcc62298894066cbcb1c42a142e4a10`. [Windows Preview Build 37.1 ZIP](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46827851016/artifacts/15579095565) (artifact 15579095565, 7,334,628 bytes, not expired at verification). [CI](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46818293403) and [Windows QA](https://github.com/uzbatsu-beep/Modbus_SCANNER/actions/runs/46818293490) PASS; Windows Rust 192/192, protocol smoke 22/22. Generated bindings gate PASS. Native Linux/macOS intentionally skipped. SI-01 manual acceptance PASS 6/6; SI-02 draft independence PASS 5/5 (restart persistence pending); SI-03 manual acceptance PASS 7/7; SI-04–11 NOT RUN; SI-12 automated Windows gates PASS for source SHA. No hardware claim. Initial acceptance block SI-01: launch, three modes, seven transports in Discovery/Register, serial-only choices in Serial Auto, conditional controls and no duplicate legacy framing selectors. Subsequent acceptance blocks to be recorded from maintainer evidence. 
+
+| Acceptance group | Status | Evidence |
+|---|---|---|
+| SI-01 | PASS 6/6 | Maintainer confirmed Build 37.1 launch, three Scanner modes, all seven transport choices in Discovery and Register Scanner, serial-only RTU/ASCII in Serial Auto, correct conditional fields and absence of duplicate framing/TLS controls. No remarks. No physical communication claimed. |
+| SI-02 | PARTIAL PASS — 5/5 draft checks | Maintainer confirmed independent TCP MBAP, UDP RTU and TCP TLS IP/port/Unit ID range/timing drafts, no cross-mode mutation, invalid port 65536 retained and corrected to 1502. No remarks. Persistence after application restart not tested. |
+| SI-03 | PASS 7/7 | Maintainer confirmed COM enumeration refresh and actual list selection, manual COM syntax, baud validation, RTU 8 / ASCII 7–8 data bits, independent parity/stop bits, and recovery after invalid input. No remarks. Physical serial exchange not tested. |
+| SI-12 | PASS | Exact-source Windows CI, QA, Preview and identical merged tree. |
+
+Next: SI-04 IPv4 scope and CIDR validation, normalized inclusive ranges and port override. SI-02 restart persistence remains to be verified after accepted scan starts.
+
+See [audit findings](AUDIT_2026-12-05.md). Historical pending statements above refer to their original checkpoints, not current CI. No CF closure claim.

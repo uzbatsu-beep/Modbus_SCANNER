@@ -7,7 +7,7 @@
 > CI, Windows QA и симулятор **не заменяют** испытания на реальном оборудовании.
 >
 > [Live repository](https://github.com/uzbatsu-beep/Modbus_SCANNER) ·
-> [Current audit](AUDIT_2026-11-21.md) ·
+> [Current audit](AUDIT_2026-12-05.md) ·
 > [GitHub releases](https://github.com/uzbatsu-beep/Modbus_SCANNER/releases) ·
 > [Open PRs](https://github.com/uzbatsu-beep/Modbus_SCANNER/pulls)
 
@@ -30,7 +30,7 @@
 
 ## Verification and governance / Проверки и управление
 
-- [Current Git audit / Текущий аудит](AUDIT_2026-11-21.md) — dated evidence and unresolved risks.
+- [Current Git audit / Текущий аудит](AUDIT_2026-12-05.md) — dated evidence and unresolved risks.
 - [Historical project audit / История аудита](AUDIT.md) — earlier snapshot, not current live GitHub status.
 - [Physical bench matrix / Стендовые испытания v1.0.1](FIELD_VALIDATION_v1.0.1.md) — acceptance to be completed by operator.
 - [Offline simulator / Симулятор](TEST_SIMULATOR.md) — deterministic TCP loopback; no physical bus assertions.
@@ -57,7 +57,7 @@
 ## Maintenance discipline / Правила сопровождения
 
 - Change behavior and its matching RU/EN docs in **one PR**, keeping version, examples and caveats aligned.
-- Use [ROADMAP](ROADMAP.md) for future work, [CHANGELOG](../CHANGELOG.md) for changes, [AUDIT_2026-11-21](AUDIT_2026-11-21.md) for a dated snapshot.
+- Use [ROADMAP](ROADMAP.md) for future work, [CHANGELOG](../CHANGELOG.md) for changes, [AUDIT_2026-11-21](AUDIT_2026-12-05.md) for a dated snapshot.
 - Update dated audit snapshots only by publishing a **new** snapshot. Never silently replace historic observations.
 - Validate relative Markdown links with `npm run docs:check`; it performs no network calls.
 - A passing Markdown check only verifies paths, not technical truth or external URLs.
@@ -88,3 +88,5 @@ These are target specifications, not claims of features already implemented. Exi
 - [FUNCTIONAL_INTEGRATION](FUNCTIONAL_INTEGRATION.md) — PR #18 approved B.1–B.4 contract.
 
 - [UI architecture](UI_ARCHITECTURE.md), [UI roadmap](UI_ROADMAP.md), [Workspace contract](UI_WORKSPACE_MODEL.md), [Windows Preview](WINDOWS_PREVIEW.md) — approved UI direction and preview feedback channel.
+
+- [Historical November 21 audit](AUDIT_2026-11-21.md) — preserved dated snapshot.

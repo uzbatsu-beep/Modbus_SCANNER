@@ -25,4 +25,4 @@ Preview never creates tag/release, does not modify versions or release gates, an
 - Config contract tests verify separate ID, title, stable window settings and unchanged security/IPC/version overlay.
 - Workflow verifies exact checkout SHA, npm ci, manifest consistency, actual native build, unchanged lockfiles, nonempty executable and checksum metadata.
 - Windows manual: launch, PREVIEW title, change theme, restart, verify stable settings untouched, use copied project, test no startup exchange, capture screenshots; no bench PASS claim.
-- First artifact and runtime checks remain NOT RUN until actual successful execution. Preview is convenience, not release gate or substitute for required CI. [QA](WINDOWS_QA.md) · [Release gates](RELEASE_GATES.md).
+- Initial artifact delivery and launch verified; Build 37.1 current acceptance evidence in [foundation journal](UI_CONNECTION_FOUNDATION.md). Stable/Preview runtime isolation remains unverified. Preview is convenience, not release gate or substitute for required CI. [QA](WINDOWS_QA.md) · [Release gates](RELEASE_GATES.md).
