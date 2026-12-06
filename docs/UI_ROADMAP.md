@@ -69,3 +69,6 @@ Include FT-01 gateway exception classification, FT-02 one-shot device identifica
 
 ## D.D.B — Scanner Integration (approved 2026-12-02)
 Single PR #42: Discovery, Serial Auto, Register Scanner; seven modes; shared engineering components; independent settings; FT-04 accumulation; typed range, shared TCP/TLS deadline and strict IPC validation; SI-01–12. RAW/Manual remaining obligations move to #43; FT-05–06 remain Monitor migration. No extra PR, dependencies or merge before review.
+
+## Current checkpoint — 2026-12-05
+PR #37–40 foundation checkpoints merged; #41 FT-01–03 merged; #42 Scanner Integration merged. D.D.B acceptance in progress (SI-01/03 and SI-12 PASS; SI-02 draft checks PASS, restart pending; SI-04–11 NOT RUN). Next: finish Scanner acceptance, then D.D.C Manual (planned #43), D.D.D integration acceptance. See [audit findings](AUDIT_2026-12-05.md). Do not close CF, C.4 or physical gates prematurely.

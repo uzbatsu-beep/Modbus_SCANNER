@@ -216,3 +216,6 @@ See [API.md](API.md) for the full schema.
 3. Prefer Quiet Mode and conservative timeouts on OT networks; avoid active discovery on a production cell until impact is understood.
 4. Observe lifecycle cancellation and record responses, exceptions and timeouts. Do not interpret no response as proof that an address is unused.
 5. Use an **isolated bench** to exercise release-critical scenarios and manual writes. References: [SECURITY](SECURITY.md), [FIELD_VALIDATION](FIELD_VALIDATION_v1.0.1.md), [current audit](AUDIT_2026-11-21.md).
+
+## D.D.B current Scanner
+Discovery, Serial Auto and Register Scanner share one workspace. Typed NetworkRange carries exact transport and inclusive IPv4/Unit ID ranges; fixed register scans use DeviceTarget. Device records accumulate across runs; progress and endpoint classifications describe the current run. See [API](API.md) and [acceptance](UI_CONNECTION_FOUNDATION.md). Legacy CLI/REST range remains supported. Physical acceptance pending.

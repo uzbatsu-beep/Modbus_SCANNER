@@ -1,8 +1,11 @@
 # Roadmap / Дорожная карта — Modbus Engineering Workbench
 
-**Revision: 2026-11-29.** Product direction and UI variant B approved; future implementation contracts remain subject to review. [VISION](VISION.md) · [BACKLOG R01–R30](BACKLOG.md) · [Previous roadmap](ROADMAP_LEGACY_2026-11-21.md) · [ADR](adr/README.md).
+**Revision: 2026-12-05.** Product direction and UI variant B approved; future implementation contracts remain subject to review. [VISION](VISION.md) · [BACKLOG R01–R30](BACKLOG.md) · [Previous roadmap](ROADMAP_LEGACY_2026-11-21.md) · [ADR](adr/README.md).
 
-## Baseline
+## Current baseline — 2026-12-05
+PR #42 merged; D.D.B manual acceptance in progress. See [current audit](AUDIT_2026-12-05.md) and [UI roadmap](UI_ROADMAP.md). The numbered implementation sequence below is historical planning, not actual PR allocation after #25. Project schema is now v3; v2 in the version-target table is historical.
+
+## Historical baseline
 Baseline at PR #25 start: main `47016ed905149b6e98336a016707cd72a33c31fd`, PR #12–#24 merged; Windows-first main CI and Windows QA passed. C.2.2–C.2.4 merged, C.2.5 automated checkpoint passed; remaining SR acceptance carried into C.3/C.4. Published v1.0.0 / manifests v1.0.1, physical acceptance not established. FC-aware tags, typed monitor and communication metrics are implemented. See [field validation](FIELD_VALIDATION_v1.0.1.md).
 
 ## Priorities
@@ -18,7 +21,7 @@ Prototype: correct data, reliable communication, distinctive engineering workflo
 | v1.5 | Advanced Diagnostics | PCAP import, reports, PLC export, advanced diagnostic views |
 | v2.0 | Engineering Platform | Optional industry models, integrations, late security work, separately approved R&D |
 
-## Implementation sequence (indicative PR numbering)
+## Historical implementation sequence (indicative PR numbering, not actual PR history)
 | PR | Scope | Backlog | Completion |
 |---|---|---|---|
 | #12 | Strategy and roadmap | all | design docs and existing CI |

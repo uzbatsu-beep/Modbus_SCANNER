@@ -136,7 +136,7 @@ cargo test --lib         # юнит-тесты протокола
 
 **Кандидат:** протокольные и OT-изменения v1.0.1 уже в main.
 [Windows QA](docs/WINDOWS_QA.ru.md) создаёт тестовые EXE/MSI.
-Официальный выпуск теперь **ручной, с независимым утверждением**;
+Официальный выпуск теперь **ручной, с обязательными проверками и стендовой приёмкой**;
 перед ним активируйте [Rulesets и release gates](docs/RELEASE_GATES.ru.md).
 
 
@@ -151,12 +151,14 @@ Modbus TLS, автоматизация релизов, генерация IPC-т
 
 [GNU GPL v3.0](LICENSE) — свободное ПО с копилефтом. Полный текст — в [LICENSE](LICENSE).
 
-## Релиз и статус разработки (21.11.2026)
+## Релиз и статус разработки (05.12.2026)
 
 - **Опубликован:** [v1.0.0](https://github.com/uzbatsu-beep/Modbus_SCANNER/releases/tag/v1.0.0). Версия `1.0.1` в манифестах — **кандидат**, а не подтверждение публикации v1.0.1.
 - **Автотесты и Windows QA** проверяют ПО и сборки установщиков, но **не подтверждают работу на физической шине RS-485**. Для релиза необходима [стендовая приёмка](docs/FIELD_VALIDATION_v1.0.1.md).
-- **Управление GitHub:** действующий Ruleset `main` пока требует одного независимого reviewer. [PR #10](https://github.com/uzbatsu-beep/Modbus_SCANNER/pull/10) предлагает режим самостоятельной разработки; JSON-шаблон не меняет активные настройки GitHub.
-- [Карта документации](docs/INDEX.md), [актуальный аудит](docs/AUDIT_2026-11-21.md), [условия выпуска](docs/RELEASE_GATES.ru.md).
+- **Управление GitHub:** действующий Ruleset main требует 0 независимых reviewer, разрешения обсуждений и строгих проверок Frontend/Governance/Windows Backend. Финальные платформенные и стендовые проверки обязательны для релиза.
+- [Карта документации](docs/INDEX.md), [актуальный аудит](docs/AUDIT_2026-12-05.md), [условия выпуска](docs/RELEASE_GATES.ru.md).
 
 
 **Windows-first:** в текущей разработке нативные тесты и сборки — Windows; Linux/macOS проверяются отдельным полным прогоном на финальном SHA. См. [порядок релиза](docs/RELEASE_GATES.ru.md).
+
+D.D.B Scanner Integration (PR #42) merged; Build 37.1 acceptance in progress: 18/18 reported manual checks, SI-02 restart persistence and SI-04–11 pending. [Current acceptance](docs/UI_CONNECTION_FOUNDATION.md). No physical PASS or new release claimed.
