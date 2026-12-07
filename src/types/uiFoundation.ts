@@ -15,6 +15,9 @@ export const TOOL_NAV = [
  {path:"/gallery",label:"navGallery",icon:"gallery"},
 ] as const;
 export type ToolNavItem=typeof TOOL_NAV[number];
+export function toolNavigation(development:boolean):readonly ToolNavItem[]{
+ return development?TOOL_NAV:TOOL_NAV.filter(item=>item.path!=="/gallery");
+}
 export function toolActive(item:ToolNavItem,path:string,result:string){return item.path===path&&(!("result" in item)||item.result===result);}
 export function previewAddress(raw:string):number|null {
  if(!/^\d+$/.test(raw))return null;

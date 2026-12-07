@@ -6,7 +6,7 @@ import UiSelect from "@/ui/primitives/UiSelect.vue";
 import FormField from "@/ui/FormField.vue";
 import FormGrid from "@/ui/FormGrid.vue";
 import ValidationMessage from "@/ui/engineering/ValidationMessage.vue";
-import {parseSerial,type SerialDraft,type SerialMode} from "@/domain/validation/communication";
+import {parseSerial,isValidSerialPortName,type SerialDraft,type SerialMode} from "@/domain/validation/communication";
 const model=defineModel<SerialDraft>({required:true});
 const props=defineProps<{mode:SerialMode;disabled?:boolean;ports?:string[];sweep?:boolean}>();
 const id=useId();
@@ -18,7 +18,7 @@ function set(key:keyof SerialDraft,value:string){model.value={...model.value,[ke
 </script>
 <template><div class="comm-field">
  <FormGrid v-if="ports?.length"><FormField :label="t('uiSiAvailablePorts')"><UiSelect :model-value="model.port" @update:model-value="set('port',$event)" :options="Array.from(new Set([model.port,...ports])).filter(Boolean).map(p=>({value:p,label:p}))" :disabled="disabled"/></FormField></FormGrid>
- <FormGrid><FormField :label="t('port')"><UiInput :model-value="model.port" @update:model-value="set('port',$event)" :disabled="disabled" :invalid="!/^COM[1-9][0-9]*$/i.test(model.port)" :aria-describedby="id"/></FormField><FormField v-if="!sweep" :label="t('baud')"><UiInput :model-value="model.baud" @update:model-value="set('baud',$event)" inputmode="numeric" :disabled="disabled" :aria-describedby="id"/></FormField></FormGrid>
+ <FormGrid><FormField :label="t('port')"><UiInput :model-value="model.port" @update:model-value="set('port',$event)" :disabled="disabled" :invalid="!isValidSerialPortName(model.port)" :aria-describedby="id"/></FormField><FormField v-if="!sweep" :label="t('baud')"><UiInput :model-value="model.baud" @update:model-value="set('baud',$event)" inputmode="numeric" :disabled="disabled" :aria-describedby="id"/></FormField></FormGrid>
  <FormGrid v-if="!sweep"><FormField :label="t('uiDcDataBits')"><UiSelect :model-value="model.dataBits" @update:model-value="set('dataBits',$event)" :options="bits" :disabled="disabled"/></FormField><FormField :label="t('uiDcParity')"><UiSelect :model-value="model.parity" @update:model-value="set('parity',$event)" :options="parity" :disabled="disabled"/></FormField><FormField :label="t('uiDcStopBits')"><UiSelect :model-value="model.stopBits" @update:model-value="set('stopBits',$event)" :options="stops" :disabled="disabled"/></FormField></FormGrid>
  <ValidationMessage :id="id" :error="result.ok?undefined:result.error"/><p class="wb-muted">{{t("uiDcSerialHint")}}</p>
 </div></template>

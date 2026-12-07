@@ -113,8 +113,9 @@ curl -H "Authorization: Bearer $MODBUS_SCANNER_API_TOKEN" http://127.0.0.1:8787/
 ```
 
 All network scans require explicit allowed IP/CIDR scopes (`--allow-ip`).
-Add `--exclude-ip` for forbidden addresses and `--quiet-mode` for a global
-2 requests/second scanner transmission cap (including retries and FC43).
+Add `--exclude-ip` for forbidden addresses. New configurations default to Quiet Mode
+and concurrency 8 (one effective IP worker, 2 requests/second including retries and FC43).
+CLI accepts `--quiet-mode` explicitly; use `--no-quiet-mode` only after checking permitted load.
 The API refuses to start without its Bearer token; see
 [docs/API.md](docs/API.md) for authenticated REST and WebSocket use.
 

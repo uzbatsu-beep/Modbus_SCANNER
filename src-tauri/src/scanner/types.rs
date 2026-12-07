@@ -223,6 +223,7 @@ pub struct ScanParams {
     /// Register plan applied to every discovered device.
     pub register_plan: Vec<RegisterRange>,
     /// Concurrency for IP scans (max in-flight sockets).
+    #[serde(default = "default_ip_concurrency")]
     pub ip_concurrency: u32,
     /// Try FC43/MEI14 identification after a device answers (P2-05).
     #[serde(default = "default_identify_devices")]
@@ -244,8 +245,16 @@ pub struct ScanParams {
     pub ip_exclusions: Vec<String>,
     /// Serialize all scanner transmissions at at most 2 requests per second,
     /// including probe retries, FC43 identification and register-map reads.
-    #[serde(default)]
+    #[serde(default = "default_quiet_mode")]
     pub quiet_mode: bool,
+}
+
+fn default_ip_concurrency() -> u32 {
+    8
+}
+
+fn default_quiet_mode() -> bool {
+    true
 }
 
 fn default_identify_devices() -> bool {
@@ -261,14 +270,14 @@ impl Default for ScanParams {
             probe_functions: vec![0x03, 0x04, 0x01, 0x02],
             stop_on_first: false,
             register_plan: Vec::new(),
-            ip_concurrency: 32,
+            ip_concurrency: default_ip_concurrency(),
             identify_devices: true,
             tcp_framing: TcpFraming::Mbap,
             udp_mbap: false,
             tls: None,
             ip_allowlist: Vec::new(),
             ip_exclusions: Vec::new(),
-            quiet_mode: false,
+            quiet_mode: default_quiet_mode(),
         }
     }
 }

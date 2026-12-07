@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { t, fcLabel } from "@/i18n";
+import { t, fcLabel, trafficStatusLabel } from "@/i18n";
 import { computed, nextTick, ref, watch } from "vue";
 
 import type { ExportFormat } from "@/types/ipc";
@@ -80,7 +80,7 @@ async function clear() {
       <label class="short">{{ t("status") }}</label>
       <select v-model="statusFilter">
         <option :value="null">{{ t("all") }}</option>
-        <option v-for="s in statuses" :key="s" :value="s">{{ s }}</option>
+        <option v-for="s in statuses" :key="s" :value="s">{{ trafficStatusLabel(s) }}</option>
       </select>
       <label class="check">
         <input v-model="traffic.autoScroll" type="checkbox" />
@@ -94,8 +94,8 @@ async function clear() {
       <table class="data">
         <thead>
           <tr>
-            <th>#</th><th>Время</th><th>Транспорт</th><th>Адрес</th>
-            <th>Функция</th><th>Статус</th><th>RTT</th><th>TX</th><th>RX</th>
+            <th>#</th><th>{{ t("trafficTime") }}</th><th>{{ t("trafficTransport") }}</th><th>{{ t("trafficAddress") }}</th>
+            <th>{{ t("trafficFunction") }}</th><th>{{ t("trafficStatus") }}</th><th>RTT</th><th>TX</th><th>RX</th>
           </tr>
         </thead>
         <tbody>
@@ -105,7 +105,7 @@ async function clear() {
             <td class="mono">{{ r.kind.toUpperCase() }}</td>
             <td class="mono">{{ r.endpoint }}:{{ r.unit_id }}</td>
             <td>{{ fcName(r.function) }}</td>
-            <td><span class="tag" :class="statusClass(r.status)">{{ r.status }}</span></td>
+            <td><span class="tag" :class="statusClass(r.status)">{{ trafficStatusLabel(r.status) }}</span></td>
             <td class="mono">{{ r.rtt_us ? (r.rtt_us / 1000).toFixed(2) + "ms" : "—" }}</td>
             <td class="hex">{{ r.tx_hex }}</td>
             <td class="hex">{{ r.rx_hex ?? "—" }}</td>

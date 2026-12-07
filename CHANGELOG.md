@@ -10,6 +10,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### UI safety and portability
+- Cross-platform serial names; Component Gallery is development-only.
+- New scan settings enable Quiet Mode and set IP concurrency to 8; explicit saved values and IP authorization are preserved.
+- Localized Traffic table headers and visible statuses (RU/EN); raw records and exports unchanged.
+
 ### Scanner and IPC integration (PR #37–42)
 - Seven tagged transport modes, canonical DeviceTarget and device keys, project v3 validation and independent per-tool mode settings.
 - Unified Scanner workspace: Discovery, Serial Auto, Register Scanner; typed IPv4 ranges, shared TCP/TLS opening deadline, strict read-only validation.

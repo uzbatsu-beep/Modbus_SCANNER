@@ -450,6 +450,28 @@ mod mode_persistence_tests {
     use crate::transport::serial::{DataBitsSerde,ParitySerde,StopBitsSerde};
     use crate::scanner::types::SerialPortParams;
     #[test]
+    fn new_and_missing_scan_settings_default_without_overwriting_saved_values() {
+        let cfg = Config::default();
+        assert!(cfg.scan_params.quiet_mode);
+        assert_eq!(cfg.scan_params.ip_concurrency, 8);
+        assert!(cfg.scan_params.ip_allowlist.is_empty());
+
+        let mut json = serde_json::to_value(&cfg).unwrap();
+        let scan = json["scan_params"].as_object_mut().unwrap();
+        scan.remove("quiet_mode");
+        scan.remove("ip_concurrency");
+        let restored: Config = serde_json::from_value(json.clone()).unwrap();
+        assert!(restored.scan_params.quiet_mode);
+        assert_eq!(restored.scan_params.ip_concurrency, 8);
+
+        json["scan_params"]["quiet_mode"] = serde_json::json!(false);
+        json["scan_params"]["ip_concurrency"] = serde_json::json!(32);
+        let restored: Config = serde_json::from_value(json).unwrap();
+        assert!(!restored.scan_params.quiet_mode);
+        assert_eq!(restored.scan_params.ip_concurrency, 32);
+    }
+
+    #[test]
     fn seven_modes_and_separate_tools_round_trip_without_overwriting_preferences() {
         let endpoint=NetworkEndpoint{host:"127.0.0.1".into(),port:None};
         let serial=SerialPortParams{port_name:"COM3".into(),baud_rate:19200,data_bits:DataBitsSerde::Eight,parity:ParitySerde::Even,stop_bits:StopBitsSerde::Two};

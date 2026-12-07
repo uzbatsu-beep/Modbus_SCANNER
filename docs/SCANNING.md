@@ -129,10 +129,13 @@ the function's spec limit (125 registers or 2000 coils).
 | `probe_functions` | `[3, 4, 1, 2]` | FCs used to probe device presence |
 | `stop_on_first` | false | Stop after the first found device |
 | `register_plan` | `[]` | Ranges to read on each found device |
-| `ip_concurrency` | 32 | Max in-flight IP probes |
+| `ip_concurrency` | 8 | Max in-flight IP probes (effective 1 in Quiet Mode) |
+| `quiet_mode` | true | Pace scanner TX and TCP connects at up to 2/s each |
 | `identify_devices` | true | Try FC43/MEI14 identity after a device answers |
 | `tcp_framing` | `mbap` | TCP wire format: `mbap` or `rtu` (RTU over TCP) |
 | `udp_mbap` | false | Use MBAP framing for UDP instead of RTU-style ADU |
+
+New configurations and missing fields use these defaults; explicitly saved values are preserved. Serial names accept positive Windows COM numbers (including long form) and absolute paths under /dev on Linux/macOS; syntax does not prove availability.
 
 **Implementation note:** all four parameters are effective: the engine derives
 one `EngineParams` set at scan start (timeout clamped to 50–10000 ms, retries

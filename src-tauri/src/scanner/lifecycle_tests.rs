@@ -24,6 +24,7 @@ fn params(functions: Vec<u8>) -> ScanParams {
         timeout_ms: 1_000,
         retries: 0,
         ip_concurrency: 1,
+        quiet_mode: false,
         request_gap_ms: 400,
         identify_devices: false,
         ip_allowlist: vec!["127.0.0.1/32".into()],

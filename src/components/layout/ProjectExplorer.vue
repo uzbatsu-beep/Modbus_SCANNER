@@ -7,8 +7,9 @@ import { useDevicesStore } from "@/stores/devices";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkbenchStore } from "@/stores/workbench";
 import { groupDevices } from "@/types/workbenchLayout";
-import { TOOL_NAV, toolActive, type ToolNavItem } from "@/types/uiFoundation";
+import { toolNavigation, toolActive, type ToolNavItem } from "@/types/uiFoundation";
 import UiIcon from "@/ui/UiIcon.vue";
+const tools=toolNavigation(import.meta.env.DEV);
 const devices=useDevicesStore(), settings=useSettingsStore(), wb=useWorkbenchStore(), router=useRouter(),route=useRoute();
 function openTool(item:ToolNavItem){if("result" in item)wb.resultTab=item.result;void router.push(item.path);}
 
@@ -21,7 +22,7 @@ async function refresh() { error.value=""; try {await devices.refresh();} catch(
 <template>
   <div class="wb-panel-head"><strong>{{ t("wbExplorer") }}</strong><button :aria-label="t('update')" :title="t('update')" @click="refresh">↻</button><button :aria-label="t('wbHideLeft')" :title="t('wbHideLeft')" @click="wb.toggle('left')">−</button></div>
   <div class="wb-panel-body explorer">
-    <nav class="ui-tool-nav" :aria-label="t('wbTools')"><button v-for="item in TOOL_NAV" :key="item.label" class="wb-tree-item ui-tool-link" :class="{selected:toolActive(item,route.path,wb.resultTab)}" :aria-current="toolActive(item,route.path,wb.resultTab)?'page':undefined" :title="t(item.label)" @click="openTool(item)"><UiIcon :name="item.icon"/><span>{{ t(item.label) }}</span><small v-if="item.label==='navResults'">{{ devices.foundCount }}</small></button></nav><hr/>
+    <nav class="ui-tool-nav" :aria-label="t('wbTools')"><button v-for="item in tools" :key="item.label" class="wb-tree-item ui-tool-link" :class="{selected:toolActive(item,route.path,wb.resultTab)}" :aria-current="toolActive(item,route.path,wb.resultTab)?'page':undefined" :title="t(item.label)" @click="openTool(item)"><UiIcon :name="item.icon"/><span>{{ t(item.label) }}</span><small v-if="item.label==='navResults'">{{ devices.foundCount }}</small></button></nav><hr/>
     <div class="wb-project-name">{{ settings.loadedProject?.name || t("currentSession") }}</div>
     <input v-model="query" :placeholder="t('wbSearchDevices')" :aria-label="t('wbSearchDevices')" />
     <p class="wb-muted">{{ t("wbDiscoveredGroups") }} ({{ devices.foundCount }})</p>
