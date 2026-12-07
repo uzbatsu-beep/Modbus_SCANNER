@@ -294,7 +294,9 @@ mod tests {
             let mut argv = vec!["modbus-scanner", "scan", "--ip", "127.0.0.1"];
             argv.extend(extra);
             let cli = Cli::try_parse_from(argv).unwrap();
-            let Some(Commands::Scan(args)) = cli.command else { panic!("scan"); };
+            let Some(Commands::Scan(args)) = cli.command else {
+                panic!("scan");
+            };
             let params = build_params(&args);
             assert_eq!(params.quiet_mode, quiet);
             assert_eq!(params.ip_concurrency, concurrency);

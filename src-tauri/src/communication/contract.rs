@@ -177,22 +177,28 @@ fn invalid(message: &str) -> TransportError {
 }
 
 fn valid_serial_port_name(port: &str) -> bool {
-    if port.is_empty() || port.trim() != port
-        || port.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    if port.is_empty()
+        || port.trim() != port
+        || port
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
     {
         return false;
     }
     let com = port.strip_prefix(r"\\.\").unwrap_or(port);
-    if let Some(digits) = com.get(..3).filter(|p| p.eq_ignore_ascii_case("COM"))
+    if let Some(digits) = com
+        .get(..3)
+        .filter(|p| p.eq_ignore_ascii_case("COM"))
         .and_then(|_| com.get(3..))
     {
         return digits.starts_with(|c: char| ('1'..='9').contains(&c))
             && digits.bytes().all(|b| b.is_ascii_digit());
     }
     port.strip_prefix("/dev/").is_some_and(|path| {
-        !path.contains('\\') && path.split('/').all(|part| {
-            !part.is_empty() && part != "." && part != ".." && part.trim() == part
-        })
+        !path.contains('\\')
+            && path
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != ".." && part.trim() == part)
     })
 }
 
@@ -411,24 +417,50 @@ mod tests {
     #[test]
     fn validates_cross_platform_serial_names_without_opening_ports() {
         for port in [
-            "COM1", "COM3", "COM12", r"\\.\COM10", r"\\.\COM256",
-            "/dev/ttyS0", "/dev/ttyUSB0", "/dev/ttyACM0",
-            "/dev/serial/by-id/usb-example", "/dev/tty.usbserial-A900",
-            "/dev/cu.usbmodem1101", "com3",
+            "COM1",
+            "COM3",
+            "COM12",
+            r"\\.\COM10",
+            r"\\.\COM256",
+            "/dev/ttyS0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM0",
+            "/dev/serial/by-id/usb-example",
+            "/dev/tty.usbserial-A900",
+            "/dev/cu.usbmodem1101",
+            "com3",
         ] {
             let mut params = serial(DataBitsSerde::Eight);
             params.port_name = port.into();
             assert!(validate_serial(&params, SerialMode::Rtu).is_ok(), "{port}");
-            assert!(validate_serial(&params, SerialMode::Ascii).is_ok(), "{port}");
+            assert!(
+                validate_serial(&params, SerialMode::Ascii).is_ok(),
+                "{port}"
+            );
         }
         for port in [
-            "", " ", "COM0", "COM", "ttyUSB0", "/dev/", "./dev/ttyS0",
-            "192.168.1.1", "COM3\n", "COM3\0", "/dev/tty\u{7f}",
-            "/dev/../etc/passwd", "/dev//ttyUSB0", "/dev/ttyUSB0/", " COM3",
+            "",
+            " ",
+            "COM0",
+            "COM",
+            "ttyUSB0",
+            "/dev/",
+            "./dev/ttyS0",
+            "192.168.1.1",
+            "COM3\n",
+            "COM3\0",
+            "/dev/tty\u{7f}",
+            "/dev/../etc/passwd",
+            "/dev//ttyUSB0",
+            "/dev/ttyUSB0/",
+            " COM3",
         ] {
             let mut params = serial(DataBitsSerde::Eight);
             params.port_name = port.into();
-            assert!(validate_serial(&params, SerialMode::Rtu).is_err(), "{port:?}");
+            assert!(
+                validate_serial(&params, SerialMode::Rtu).is_err(),
+                "{port:?}"
+            );
         }
     }
 
