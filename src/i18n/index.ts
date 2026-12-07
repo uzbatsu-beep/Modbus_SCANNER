@@ -3,7 +3,7 @@
  * for Russian and English. `t()` reads the language from the locale store.
  */
 
-import { useLocaleStore } from "@/stores/locale";
+import { useLocaleStore } from "../stores/locale.ts";
 
 const ru = {
   uiDcCommunication: "Коммуникационные компоненты",
@@ -37,7 +37,7 @@ const ru = {
   uiSiDiscovery: "Обнаружение устройств",
   uiSiAuto: "Автоподбор Serial",
   uiSiRegister: "Карта регистров",
-  uiSiAvailablePorts: "Доступные COM-порты",
+  uiSiAvailablePorts: "Доступные последовательные порты",
   uiSiConnectHint: "Общий бюджет TCP и TLS handshake; таймаут ответа независим.",
   uiSiUseSelected: "Использовать выбранное устройство",
   uiSiQuick: "Быстрая",
@@ -49,7 +49,7 @@ const ru = {
   uiDcFixture: "Демонстрация без подключения. Возможность представления в IPC не означает успешный обмен.",
   uiDcConnectHint: "IPC пока использует 2000 мс; редактирование — только стенд.",
   uiDcRangeHint: "CIDR /16–/32; максимум 65536 адресов, включая границы. Разрешения сканирования проверяются отдельно в Rust.",
-  uiDcSerialHint: "Windows COM; RTU 8 бит, ASCII 7 или 8. Доступность порта и скорость проверяет ОС.",
+  uiDcSerialHint: "Windows COM или путь /dev/ (Linux/macOS); RTU 8 бит, ASCII 7 или 8. Доступность порта и скорость проверяет ОС.",
   uiDcHostHint: "IPv4 или ASCII hostname без URL и порта. IPv6 не поддержан в этом стенде.",
   uiDcReadRetries: "Повторы чтения",
   uiDcSingleShot: "Запись и RAW: 0 повторов",
@@ -129,7 +129,7 @@ const ru = {
   uiBuildUnknown: "Не указано",
   uiGalleryAddressHint: "Измени адрес или выбери тестовое значение. Запросы оборудованию не отправляются.",
   uiInvalidRange: "Адреса должны быть целыми числами 0–65535; начало не больше конца.",
-  uiScanAdvice: "Рекомендации: RTU @9600 — таймаут 500–1000 мс; шина с 10+ устройствами — пауза 20–50 мс; IP — таймаут 200–500 мс, параллелизм 32–64.",
+  uiScanAdvice: "Рекомендации: RTU @9600 — таймаут 500–1000 мс; шина с 10+ устройствами — пауза 20–50 мс; IP — таймаут 200–500 мс. Новые настройки: Quiet Mode включён, параллелизм 8. Увеличивайте скорость только после проверки допустимой нагрузки.",
   navGallery: "Компоненты UI",
   uiDensity: "Плотность",
   uiCompact: "Компактная",
@@ -282,7 +282,7 @@ const ru = {
   tlsCert: "Клиентский сертификат (PEM)",
   tlsKey: "Клиентский ключ (PEM)",
   timingHint:
-    "Рекомендации: RTU @9600 → timeout 500–1000 мс; шина с 10+ устройствами → gap 20–50 мс; IP → timeout 200–500 мс, concurrency 32–64.",
+    "Рекомендации: RTU @9600 → timeout 500–1000 мс; шина с 10+ устройствами → gap 20–50 мс; IP → таймаут 200–500 мс; Quiet Mode включён и параллелизм 8 по умолчанию.",
 
   // Controls / log
   start: "Старт",
@@ -393,6 +393,16 @@ const ru = {
 
   // Traffic
   trafficTitle: "Журнал протокола",
+  trafficTime: "Время",
+  trafficTransport: "Транспорт",
+  trafficAddress: "Адрес",
+  trafficFunction: "Функция",
+  trafficStatus: "Статус",
+  trafficOk: "Успешно",
+  trafficTimeout: "Таймаут",
+  trafficError: "Ошибка",
+  trafficException: "Исключение",
+  trafficInvalid: "Некорректный ответ",
   all: "все",
   autoScroll: "автопрокрутка",
   update: "↻ обновить",
@@ -528,7 +538,7 @@ const en: Record<TranslationKey, string> = {
   uiSiDiscovery: "Device discovery",
   uiSiAuto: "Serial auto discovery",
   uiSiRegister: "Register map",
-  uiSiAvailablePorts: "Available COM ports",
+  uiSiAvailablePorts: "Available serial ports",
   uiSiConnectHint: "Shared TCP/TLS handshake deadline; response timeout is separate.",
   uiSiUseSelected: "Use selected device",
   uiSiQuick: "Quick",
@@ -540,7 +550,7 @@ const en: Record<TranslationKey, string> = {
   uiDcFixture: "Offline demo. IPC representation does not establish successful communication.",
   uiDcConnectHint: "Current IPC uses 2000 ms; editable in fixture only.",
   uiDcRangeHint: "CIDR /16–/32; maximum 65536 addresses, inclusive. Scan authorization is checked separately in Rust.",
-  uiDcSerialHint: "Windows COM; RTU 8 bits, ASCII 7 or 8. OS validates port availability and baud.",
+  uiDcSerialHint: "Windows COM or /dev/ path (Linux/macOS); RTU 8 bits, ASCII 7 or 8. OS validates port availability and baud.",
   uiDcHostHint: "IPv4 or ASCII hostname without URL or port. IPv6 not supported in this fixture.",
   uiDcReadRetries: "Read retries",
   uiDcSingleShot: "Write and RAW: 0 retries",
@@ -620,7 +630,7 @@ const en: Record<TranslationKey, string> = {
   uiBuildUnknown: "Not specified",
   uiGalleryAddressHint: "Edit the address or choose a test value. No requests are sent to equipment.",
   uiInvalidRange: "Addresses must be integers from 0–65535; start must not exceed end.",
-  uiScanAdvice: "Recommendations: RTU @9600 — timeout 500–1000 ms; bus with 10+ devices — gap 20–50 ms; IP — timeout 200–500 ms, concurrency 32–64.",
+  uiScanAdvice: "Recommendations: RTU @9600 — timeout 500–1000 ms; bus with 10+ devices — gap 20–50 ms; IP — timeout 200–500 ms. New settings: Quiet Mode on, concurrency 8. Increase speed only after checking permitted network load.",
   navGallery: "UI components",
   uiDensity: "Density",
   uiCompact: "Compact",
@@ -767,7 +777,7 @@ const en: Record<TranslationKey, string> = {
   tlsCert: "Client certificate (PEM)",
   tlsKey: "Client key (PEM)",
   timingHint:
-    "Recommendations: RTU @9600 → timeout 500–1000 ms; bus with 10+ devices → gap 20–50 ms; IP → timeout 200–500 ms, concurrency 32–64.",
+    "Recommendations: RTU @9600 → timeout 500–1000 ms; bus with 10+ devices → gap 20–50 ms; IP → timeout 200–500 ms; Quiet Mode on and concurrency 8 by default.",
 
   start: "Start",
   stop: "Stop",
@@ -872,6 +882,16 @@ const en: Record<TranslationKey, string> = {
   disabled: "disabled",
 
   trafficTitle: "Raw traffic",
+  trafficTime: "Time",
+  trafficTransport: "Transport",
+  trafficAddress: "Address",
+  trafficFunction: "Function",
+  trafficStatus: "Status",
+  trafficOk: "OK",
+  trafficTimeout: "Timeout",
+  trafficError: "Error",
+  trafficException: "Exception",
+  trafficInvalid: "Invalid response",
   all: "all",
   autoScroll: "auto-scroll",
   update: "↻ refresh",
@@ -974,6 +994,17 @@ const en: Record<TranslationKey, string> = {
 export function t(key: TranslationKey): string {
   const lang = useLocaleStore().lang;
   return (lang === "en" ? en : ru)[key] ?? key;
+}
+
+export function trafficStatusLabel(status:string):string {
+ switch(status){
+  case "ok": return t("trafficOk");
+  case "timeout": return t("trafficTimeout");
+  case "error": return t("trafficError");
+  case "exception": return t("trafficException");
+  case "invalid": return t("trafficInvalid");
+  default: return status;
+ }
 }
 
 export function fcLabel(fc:number):string {

@@ -34,9 +34,14 @@ test("fitted geometry remains bounded across viewport sizes and visibility permu
  }
 });
 
-import {parseDensity,TOOL_NAV,toolActive,previewAddress} from "../src/types/uiFoundation.ts";
+import {parseDensity,TOOL_NAV,toolNavigation,toolActive,previewAddress} from "../src/types/uiFoundation.ts";
 test("density validates and defaults safely",()=>{for(const x of [null,"","bad","COMPACT"])assert.equal(parseDensity(x),"compact");for(const x of ["compact","standard","comfort"])assert.equal(parseDensity(x),x);});
 test("left tool navigation covers routes and distinct result contexts",()=>{assert.deepEqual([...new Set(TOOL_NAV.map(x=>x.path))].sort(),["/","/diff","/gallery","/manual","/profiles","/results","/settings","/traffic"]);assert.equal(new Set(TOOL_NAV.map(x=>x.label)).size,TOOL_NAV.length);for(const tab of ["devices","registers","monitor"])assert.equal(TOOL_NAV.filter(x=>toolActive(x,"/results",tab)).length,1);});
+test("production navigation excludes only the gallery",()=>{
+ assert.deepEqual(toolNavigation(true),TOOL_NAV);
+ assert.deepEqual(toolNavigation(false),TOOL_NAV.filter(item=>item.path!=="/gallery"));
+ assert.ok(!toolNavigation(false).some(item=>item.path==="/gallery"));
+});
 test("gallery address accepts exact decimal uint16",()=>{for(const x of ["","-1","65536","1.5","0x20","1e3","abc"])assert.equal(previewAddress(x),null);assert.equal(previewAddress("0"),0);assert.equal(previewAddress("65535"),65535);});
 
 import {scanPresentation} from "../src/types/uiFoundation.ts";
@@ -119,7 +124,7 @@ test("D.B strict word and byte parsing, malformed separators and overflow",()=>{
  assert.equal(parseHex("1 2","word",2).error,"length");assert.equal(parseHex("00 01","bytes",1).error,"length");assert.equal(parseHex("000102","bytes",2).error,"length");
 });
 
-import {MODES,makeTransportDraft,defaultPort,isSerial,isTcp,unitPolicy,parseIpv4,parseHost,parseEndpoint,parseIpRange,parseSerial,parseTls,parseTiming,capability} from "../src/domain/validation/communication.ts";
+import {MODES,makeTransportDraft,defaultPort,isSerial,isTcp,unitPolicy,parseIpv4,parseHost,parseEndpoint,parseIpRange,parseSerial,isValidSerialPortName,parseTls,parseTiming,capability} from "../src/domain/validation/communication.ts";
 test("D.C seven independent drafts, exact default ports and capabilities",()=>{
  const d=makeTransportDraft();assert.equal(MODES.length,7);
  d.drafts.tcp_mbap.endpoint.port="1502";d.drafts.tcp_mbap.endpoint.overridePort=true;
@@ -148,7 +153,7 @@ test("D.C IPv4 and hostname validation, exact CIDR and bounded inclusive ranges"
  assert.equal(parseIpRange({...d,kind:"single"}).value.count,1);
 });
 test("D.C serial framing, paired TLS paths and independent timing with single-shot writes",()=>{
- const d=makeTransportDraft().drafts;
+ const d=makeTransportDraft("COM3").drafts;
  assert.equal(parseSerial(d.serial_rtu.serial,"serial_rtu").ok,true);
  assert.equal(parseSerial(d.serial_ascii.serial,"serial_ascii").ok,true);
  assert.equal(parseSerial({...d.serial_rtu.serial,dataBits:"7"},"serial_rtu").ok,false);
@@ -164,6 +169,23 @@ test("D.C serial framing, paired TLS paths and independent timing with single-sh
  for(const [key,v] of [["response","49"],["response","10001"],["retries","6"],["gap","1001"],["response","1e3"]])assert.equal(parseTiming({...t,[key]:v},"tcp_mbap").ok,false);
 });
 
+test("serial syntax accepts cross-platform names without claiming OS availability",()=>{
+ const valid=["COM1","COM3","COM12",String.raw`\\.\COM10`,String.raw`\\.\COM256`,"/dev/ttyS0","/dev/ttyUSB0","/dev/ttyACM0","/dev/serial/by-id/usb-example","/dev/tty.usbserial-A900","/dev/cu.usbmodem1101","com3"];
+ const invalid=[""," ","COM0","COM","ttyUSB0","/dev/","./dev/ttyS0","192.168.1.1","COM3\n","COM3\u0000","/dev/tty\u007f","/dev/../etc/passwd","/dev//ttyUSB0","/dev/ttyUSB0/","/dev/tty\u2028"," COM3"];
+ for(const mode of ["serial_rtu","serial_ascii"]){
+  const d=makeTransportDraft().drafts[mode].serial;
+  assert.equal(d.port,"");
+  for(const port of valid){
+   assert.equal(isValidSerialPortName(port),true,port);
+   const result=parseSerial({...d,port},mode);
+   assert.equal(result.ok,true,port);assert.equal(result.value.port_name,port);
+  }
+  for(const port of invalid){
+   assert.equal(isValidSerialPortName(port),false,port);
+   assert.deepEqual(parseSerial({...d,port},mode),{ok:false,error:port===""?"required":"syntax"});
+  }
+ }
+});
 test("D.D.A UDP endpoint requires literal IPv4 while TCP permits hostname",()=>{
  for(const m of ["udp_mbap","udp_rtu"]){
   for(const host of ["localhost","plc-01.local","127.1","192.0.2.01","192.0.2.256","192.0.2.1:502"]){
@@ -225,4 +247,38 @@ test("Scanner register target validates exact serial framing and unit boundaries
  d.unit="247";
  assert.deepEqual(deviceFromDraft("serial_ascii",d),{ok:true,value:{connection:{mode:"serial_ascii",serial:{port_name:"COM9",baud_rate:19200,data_bits:"seven",parity:"even",stop_bits:"two"}},unit_id:247}});
  d.unit="255";assert.equal(deviceFromDraft("serial_ascii",d).ok,false);
+});
+
+import {makeDefaultConfig} from "../src/types/configDefaults.ts";
+import {createPinia,setActivePinia} from "pinia";
+import {useLocaleStore} from "../src/stores/locale.ts";
+import {t,trafficStatusLabel} from "../src/i18n/index.ts";
+test("new scan defaults and independent configs preserve explicit scan preferences",()=>{
+ const config=makeDefaultConfig();
+ assert.equal(config.scan_params.quiet_mode,true);
+ assert.equal(config.scan_params.ip_concurrency,8);
+ assert.deepEqual(config.scan_params.ip_allowlist,[]);
+ const mode="tcp_mbap",d=makeScannerDraft([],config.scan_params).transport.drafts[mode];
+ assert.equal(scanTiming(mode,d,config.scan_params).value.ip_concurrency,8);
+ config.scan_params.quiet_mode=false;config.scan_params.ip_concurrency=32;
+ const restored=scanTiming(mode,d,JSON.parse(JSON.stringify(config.scan_params)));
+ assert.equal(restored.value.quiet_mode,false);assert.equal(restored.value.ip_concurrency,32);
+ assert.equal(makeDefaultConfig().scan_params.quiet_mode,true);
+ assert.equal(makeDefaultConfig().scan_params.ip_concurrency,8);
+});
+test("traffic headers and all known statuses switch RU/EN without changing raw values",()=>{
+ setActivePinia(createPinia());
+ const locale=useLocaleStore();
+ const keys=["trafficTime","trafficTransport","trafficAddress","trafficFunction","trafficStatus"];
+ const statuses=["ok","timeout","error","exception","invalid"];
+ for(const [lang,headers,labels] of [
+  ["ru",["Время","Транспорт","Адрес","Функция","Статус"],["Успешно","Таймаут","Ошибка","Исключение","Некорректный ответ"]],
+  ["en",["Time","Transport","Address","Function","Status"],["OK","Timeout","Error","Exception","Invalid response"]],
+ ]){
+  locale.lang=lang;
+  assert.deepEqual(keys.map(t),headers);
+  assert.deepEqual(statuses.map(trafficStatusLabel),labels);
+  assert.equal(trafficStatusLabel("future_status"),"future_status");
+ }
+ assert.deepEqual(statuses,["ok","timeout","error","exception","invalid"]);
 });

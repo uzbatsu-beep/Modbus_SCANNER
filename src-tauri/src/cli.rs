@@ -102,7 +102,7 @@ pub struct ScanArgs {
     /// Retries before "no response" (default 1)
     #[arg(long)]
     pub retries: Option<u32>,
-    /// Max parallel IP probes (default 32)
+    /// Max parallel IP probes (default 8; one effective worker in Quiet Mode)
     #[arg(long)]
     pub concurrency: Option<u32>,
     /// Allow an IP or CIDR (repeat flag for multiple authorized destinations)
@@ -113,8 +113,11 @@ pub struct ScanArgs {
     pub exclude_ips: Vec<String>,
     /// OT Quiet Mode: pace TCP connection attempts and Modbus TX at <=2/s
     /// with only one IP worker, including retries, reads and FC43.
-    #[arg(long = "quiet-mode")]
+    #[arg(long = "quiet-mode", conflicts_with = "no_quiet_mode")]
     pub quiet_mode: bool,
+    /// Opt out of default OT Quiet Mode after checking permitted network load.
+    #[arg(long = "no-quiet-mode")]
+    pub no_quiet_mode: bool,
     /// Stop after the first found device
     #[arg(long)]
     pub stop_on_first: bool,
@@ -206,7 +209,7 @@ fn build_params(args: &ScanArgs) -> ScanParams {
     params.stop_on_first = args.stop_on_first;
     params.ip_allowlist = args.allow_ips.clone();
     params.ip_exclusions = args.exclude_ips.clone();
-    params.quiet_mode = args.quiet_mode;
+    params.quiet_mode = args.quiet_mode || !args.no_quiet_mode;
     params.identify_devices = !args.no_identify;
     params.udp_mbap = args.udp_mbap;
     params.tcp_framing = if args.rtu_over_tcp {
@@ -283,6 +286,24 @@ mod tests {
     }
 
     #[test]
+    fn scan_defaults_are_quiet_with_explicit_opt_out() {
+        for (extra, quiet, concurrency) in [
+            (vec![], true, 8),
+            (vec!["--no-quiet-mode", "--concurrency", "32"], false, 32),
+        ] {
+            let mut argv = vec!["modbus-scanner", "scan", "--ip", "127.0.0.1"];
+            argv.extend(extra);
+            let cli = Cli::try_parse_from(argv).unwrap();
+            let Some(Commands::Scan(args)) = cli.command else {
+                panic!("scan");
+            };
+            let params = build_params(&args);
+            assert_eq!(params.quiet_mode, quiet);
+            assert_eq!(params.ip_concurrency, concurrency);
+        }
+    }
+
+    #[test]
     fn builds_serial_target() {
         let args = ScanArgs {
             port: Some("COM7".into()),
@@ -309,6 +330,7 @@ mod tests {
             allow_ips: vec![],
             exclude_ips: vec![],
             quiet_mode: false,
+            no_quiet_mode: false,
             stop_on_first: false,
             no_identify: false,
             output: None,
@@ -353,6 +375,7 @@ mod tests {
             allow_ips: vec![],
             exclude_ips: vec![],
             quiet_mode: false,
+            no_quiet_mode: false,
             stop_on_first: false,
             no_identify: false,
             output: None,

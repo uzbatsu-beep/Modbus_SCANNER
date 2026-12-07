@@ -61,8 +61,8 @@ interfere with ICS workflows. Therefore:
 - Only scan networks and hosts you own or are authorized to test.
 - IP sweeps generate many connection attempts in a short time; on shared networks
   this can trip IDS/IPS or overload fragile equipment.
-- The default concurrency value (32) may still open many sockets in parallel;
-  prefer 1–8 on OT/ICS networks and enable Quiet Mode.
+- New configurations default to concurrency 8 and Quiet Mode enabled (one effective IP worker).
+  Increase load only after checking permitted network/device capacity.
 - PR #7: empty IP allowlists deny all TCP/UDP scans, and explicit excluded
   addresses always take priority over authorized CIDR scopes.
 - The local HTTP/WebSocket API requires an environment Bearer token and
@@ -72,8 +72,8 @@ interfere with ICS workflows. Therefore:
   разрешение.
 - IP-перебор генерирует много попыток подключения за короткое время — на общих сетях
   это может сработать с IDS/IPS или перегрузить чувствительное оборудование.
-- Значение параллелизма по умолчанию (32) допускает много одновременных
-  TCP-подключений; в OT-сетях используйте 1–8 и включайте Quiet Mode.
+- В новых конфигурациях параллелизм 8, Quiet Mode включён (фактически один IP-worker).
+  Увеличивайте нагрузку только после проверки допустимой нагрузки на сеть и устройства.
 - PR #7: пустой список разрешённых IP запрещает TCP/UDP-сканирование,
   а явно исключённые адреса имеют приоритет над разрешёнными.
 - Локальный REST/WebSocket API требует токен Bearer и блокирует чужие Origin.

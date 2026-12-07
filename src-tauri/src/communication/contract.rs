@@ -176,12 +176,34 @@ fn invalid(message: &str) -> TransportError {
     TransportError::Other(message.into())
 }
 
-fn validate_serial(serial: &SerialPortParams, mode: SerialMode) -> TransportResult<()> {
-    if serial.port_name.is_empty()
-        || serial.port_name.trim() != serial.port_name
-        || serial.port_name.chars().any(char::is_control)
-        || serial.baud_rate == 0
+fn valid_serial_port_name(port: &str) -> bool {
+    if port.is_empty()
+        || port.trim() != port
+        || port
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
     {
+        return false;
+    }
+    let com = port.strip_prefix(r"\\.\").unwrap_or(port);
+    if let Some(digits) = com
+        .get(..3)
+        .filter(|p| p.eq_ignore_ascii_case("COM"))
+        .and_then(|_| com.get(3..))
+    {
+        return digits.starts_with(|c: char| ('1'..='9').contains(&c))
+            && digits.bytes().all(|b| b.is_ascii_digit());
+    }
+    port.strip_prefix("/dev/").is_some_and(|path| {
+        !path.contains('\\')
+            && path
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != ".." && part.trim() == part)
+    })
+}
+
+fn validate_serial(serial: &SerialPortParams, mode: SerialMode) -> TransportResult<()> {
+    if !valid_serial_port_name(&serial.port_name) || serial.baud_rate == 0 {
         return Err(invalid("invalid serial port or baud"));
     }
     match (mode, serial.data_bits) {
@@ -392,6 +414,56 @@ mod tests {
         SerialPortParams { port_name: "COM3".into(), baud_rate: 19200,
             data_bits: bits, parity: ParitySerde::Even, stop_bits: StopBitsSerde::Two }
     }
+    #[test]
+    fn validates_cross_platform_serial_names_without_opening_ports() {
+        for port in [
+            "COM1",
+            "COM3",
+            "COM12",
+            r"\\.\COM10",
+            r"\\.\COM256",
+            "/dev/ttyS0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM0",
+            "/dev/serial/by-id/usb-example",
+            "/dev/tty.usbserial-A900",
+            "/dev/cu.usbmodem1101",
+            "com3",
+        ] {
+            let mut params = serial(DataBitsSerde::Eight);
+            params.port_name = port.into();
+            assert!(validate_serial(&params, SerialMode::Rtu).is_ok(), "{port}");
+            assert!(
+                validate_serial(&params, SerialMode::Ascii).is_ok(),
+                "{port}"
+            );
+        }
+        for port in [
+            "",
+            " ",
+            "COM0",
+            "COM",
+            "ttyUSB0",
+            "/dev/",
+            "./dev/ttyS0",
+            "192.168.1.1",
+            "COM3\n",
+            "COM3\0",
+            "/dev/tty\u{7f}",
+            "/dev/../etc/passwd",
+            "/dev//ttyUSB0",
+            "/dev/ttyUSB0/",
+            " COM3",
+        ] {
+            let mut params = serial(DataBitsSerde::Eight);
+            params.port_name = port.into();
+            assert!(
+                validate_serial(&params, SerialMode::Rtu).is_err(),
+                "{port:?}"
+            );
+        }
+    }
+
     fn endpoint(host: &str, port: Option<u16>) -> NetworkEndpoint {
         NetworkEndpoint { host: host.into(), port }
     }

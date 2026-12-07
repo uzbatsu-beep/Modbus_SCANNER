@@ -29,6 +29,7 @@ HTTP-эндпоинта (включая `/health`) и WebSocket upgrade. Исп�
 Пустой список запрещает запуск без сетевой активности; `ip_exclusions`
 имеет приоритет и исключает адреса из разрешённой сети.
 DNS-имена не допускаются из-за риска подмены разрешения адресов.
+Новые конфигурации и отсутствующие поля получают `quiet_mode: true` и `ip_concurrency: 8`; явно сохранённые значения не меняются.
 `quiet_mode: true` ограничивает отправку сканера до **2 запросов/с**,
 попытки TCP-подключений до **2/с** и устанавливает один IP-worker.
 Повторные обращения, FC43 и чтение регистров учитываются в лимите.
@@ -169,7 +170,7 @@ spec: DecodeSpec, unit?, description? }`. Сопоставление identity р
 { timeout_ms: number; request_gap_ms: number; retries: number;
   probe_functions: number[]; stop_on_first: boolean;
   register_plan: Array<{ function, start, quantity }>;
-  ip_concurrency: number; identify_devices?: boolean;
+  ip_concurrency?: number; quiet_mode?: boolean; identify_devices?: boolean;
   tcp_framing?: "mbap"|"rtu"; udp_mbap?: boolean;
   tls?: { client_cert?: string|null; client_key?: string|null } | null }
 ```
@@ -350,7 +351,7 @@ await api.scanner.start(
             parity: "none", stop_bits: "one" } },
   { timeout_ms: 800, request_gap_ms: 20, retries: 1,
     probe_functions: [3, 4, 1, 2], stop_on_first: false,
-    register_plan: [], ip_concurrency: 32 }
+    register_plan: [], ip_concurrency: 8, quiet_mode: true }
 );
 ```
 

@@ -46,3 +46,7 @@ ADR-014 governs this stage. The engineering controls are separate from live comm
 
 ## .02.D.C — communication components
 TransportEditor composes EndpointInput, SerialConfigEditor, TimingEditor and existing UnitIdInput; IpRangeInput is independent. Seven mode-specific drafts retain raw settings and explicit port override; default 802 TLS/502 otherwise; TLS cannot combine with RTU. Windows-first COM input, RTU 8 data bits, ASCII 7/8 are conservative fixture choices (backend can express 5–8, OS remains authoritative). Separate connect/response timeouts, read retries and scan gap; write/raw single-shot policy. IPv4 scope single/range/CIDR /16–/32, inclusive, no expansion or automatic reorder. Endpoint accepts strict IPv4 or ASCII hostname; IPv6 and Unicode IDN are deferred, not removed from live tools. TLS pair path fields only; no filesystem access. See [audit and acceptance](UI_COMMUNICATION_ACCEPTANCE.md). No live IPC mapping or transport execution in this stage.
+
+## Development-only Component Gallery
+
+Gallery is registered and navigable in Vite development builds only. Production and packaged Windows Preview builds omit its route and component chunk; the former URL redirects to Scanner. Gallery remains an offline developer fixture, not a production acceptance surface.

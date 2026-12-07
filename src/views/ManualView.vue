@@ -6,6 +6,7 @@ import { api } from "@/api/mod";
 import type { ConnectionConfig, DeviceTarget, ManualResponse } from "@/types/ipc";
 import { FC } from "@/types/ipc";
 import { basicTarget, targetEndpoint, targetPort } from "@/types/deviceTarget";
+import { isValidSerialPortName } from "@/domain/validation/communication";
 import { useSettingsStore } from "@/stores/settings";
 
 const settings = useSettingsStore();
@@ -16,7 +17,7 @@ const form = reactive({
   port: 502,
   unit_id: 1,
   // serial
-  port_name: "COM3",
+  port_name: "",
   baud_rate: 9600,
   // request
   read_fc: FC.READ_HOLDING_REGISTERS as number,
@@ -37,6 +38,7 @@ const lastResponse = ref<ManualResponse | null>(null);
 const lastAction = ref<string>("");
 
 const isSerial = computed(() => form.kind === "rtu" || form.kind === "ascii");
+const invalidSerialPort = computed(() => isSerial.value && !isValidSerialPortName(form.port_name));
 const manualMode=computed<ConnectionConfig["mode"]>(()=>({rtu:"serial_rtu",ascii:"serial_ascii",tcp:"tcp_mbap",udp:"udp_rtu"} as const)[form.kind]);
 function buildTarget():DeviceTarget {
   const saved=settings.modeSetting("manual",manualMode.value)?.target.connection;
@@ -138,7 +140,7 @@ watch(manualMode,mode=>{
     form.timeout_ms=saved.response_timeout_ms;form.retries=saved.read_retries;
   }else {
     form.unit_id=1;form.timeout_ms=1000;form.retries=0;
-    if(mode==="serial_rtu"||mode==="serial_ascii"){form.port_name="COM3";form.baud_rate=9600;}
+    if(mode==="serial_rtu"||mode==="serial_ascii"){form.port_name="";form.baud_rate=9600;}
     else {form.endpoint=(mode==="tcp_mbap"?settings.config.last_tcp_host:settings.config.last_udp_host)??"192.168.1.1";form.port=(mode==="tcp_mbap"?settings.config.last_tcp_port:settings.config.last_udp_port)??502;}
   }
 },{immediate:true});
@@ -170,7 +172,7 @@ watch(manualMode,mode=>{
 
       <div v-else class="form-row">
         <label>{{ t("port") }}</label>
-        <input v-model="form.port_name" placeholder="COM3 / /dev/ttyUSB0" />
+        <input v-model="form.port_name" :aria-invalid="invalidSerialPort" placeholder="COM3 / /dev/ttyUSB0" />
         <label class="short">{{ t("baud") }}</label>
         <input v-model.number="form.baud_rate" type="number" />
       </div>
@@ -199,7 +201,7 @@ watch(manualMode,mode=>{
         <input v-model.number="form.read_addr" type="number" min="0" max="65535" />
         <label class="short">{{ t("quantity") }}</label>
         <input v-model.number="form.read_qty" type="number" min="1" max="125" />
-        <button class="primary" :disabled="busy" @click="doRead">▶ {{ t("readBtn") }}</button>
+        <button class="primary" :disabled="busy || invalidSerialPort" @click="doRead">▶ {{ t("readBtn") }}</button>
       </div>
     </div>
 
@@ -220,7 +222,7 @@ watch(manualMode,mode=>{
       <div class="form-row">
         <label>{{ t("valuesHex") }}</label>
         <input v-model="form.write_vals" placeholder="0x1234, 0xABCD или 1234 ABCD" class="wide" />
-        <button class="warn" :disabled="busy" @click="doWrite">✎ {{ t("writeBtn") }}</button>
+        <button class="warn" :disabled="busy || invalidSerialPort" @click="doWrite">✎ {{ t("writeBtn") }}</button>
       </div>
     </div>
 
@@ -234,7 +236,7 @@ watch(manualMode,mode=>{
           <input type="checkbox" v-model="form.raw_full_adu" />
           {{ t("fullAdu") }}
         </label>
-        <button :disabled="busy" @click="doRaw()">▶ {{ t("send") }}</button>
+        <button :disabled="busy || invalidSerialPort" @click="doRaw()">▶ {{ t("send") }}</button>
       </div>
       <div class="hint">
         {{ t("rawHint") }}

@@ -271,6 +271,7 @@ mod engine_params_tests {
         p.retries = 2;
         p.request_gap_ms = 25;
         p.ip_concurrency = 16;
+        p.quiet_mode = false;
         p.tcp_framing = TcpFraming::Rtu;
         p.udp_mbap = true;
         let e = EngineParams::from_scan_params(&p);
@@ -290,6 +291,7 @@ mod engine_params_tests {
         p.retries = 99;
         p.request_gap_ms = 99_999;
         p.ip_concurrency = 0;
+        p.quiet_mode = false;
         let e = EngineParams::from_scan_params(&p);
         assert_eq!(e.timeout, Duration::from_millis(50));
         assert_eq!(e.retries, 5);

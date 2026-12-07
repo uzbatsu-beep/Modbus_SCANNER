@@ -19,10 +19,10 @@ export function isSerial(m:TransportMode):m is SerialMode{return m==="serial_rtu
 export function isTcp(m:TransportMode):boolean{return m==="tcp_mbap"||m==="tcp_rtu"||m==="tcp_tls";}
 export function defaultPort(m:NetworkMode):number{return m==="tcp_tls"?802:502;}
 export function unitPolicy(m:TransportMode):"serial"|"mbap"{return m==="tcp_mbap"||m==="tcp_tls"||m==="udp_mbap"?"mbap":"serial";}
-export function makeTransportDraft():TransportDraft{
+export function makeTransportDraft(serialPort = ""):TransportDraft{
  const drafts={} as Record<TransportMode,ModeDraft>;
  for(const m of MODES) drafts[m]={
-  serial:{port:"COM3",baud:"9600",dataBits:m==="serial_ascii"?"7":"8",parity:m==="serial_ascii"?"even":"none",stopBits:"1"},
+  serial:{port:serialPort,baud:"9600",dataBits:m==="serial_ascii"?"7":"8",parity:m==="serial_ascii"?"even":"none",stopBits:"1"},
   endpoint:{host:"192.0.2.1",port:String(m==="tcp_tls"?802:502),overridePort:false},
   tls:{cert:"",key:""},timing:{connect:"2000",response:"1000",retries:"0",gap:"0"},unit:"1"
  };
@@ -74,10 +74,16 @@ export function parseIpRange(d:IpRangeDraft):Result<{from:string;to:string;count
  if(b-a+1>65536)return fail("range");
  return ok({from:formatIpv4(a),to:formatIpv4(b),count:b-a+1});
 }
+/** Syntax only: OS enumeration/opening is a separate operation. */
+export function isValidSerialPortName(port:string):boolean {
+ if(!port || port.trim()!==port || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(port))return false;
+ if(/^(?:\\\\\.\\)?COM[1-9][0-9]*$/i.test(port))return true;
+ if(!port.startsWith("/dev/")||port.includes("\\"))return false;
+ return port.slice(5).split("/").every(part=>part!==""&&part!=="."&&part!==".."&&part.trim()===part);
+}
 export function parseSerial(d:SerialDraft,m:SerialMode):Result<{port_name:string;baud_rate:number;data_bits:"eight"|"seven";parity:"none"|"even"|"odd";stop_bits:"one"|"two"}>{
  if(!d.port)return fail("required");
- // Windows-first fixture, no port enumeration or availability assertion.
- if(!/^COM[1-9][0-9]*$/i.test(d.port))return fail("syntax");
+ if(!isValidSerialPortName(d.port))return fail("syntax");
  const baud=parseIntegerDraft(d.baud,1,4294967295);if(!baud.ok)return baud;
  if(!(d.dataBits==="8"||(m==="serial_ascii"&&d.dataBits==="7")))return fail("unsupported");
  const parity=d.parity;if(parity!=="none"&&parity!=="even"&&parity!=="odd")return fail("unsupported");

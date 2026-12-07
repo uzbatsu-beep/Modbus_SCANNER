@@ -30,6 +30,7 @@ An empty list denies all IP scans before network I/O. `ip_exclusions`
 overrides allowlist entries (e.g. `["192.168.1.254"]`).
 DNS names are prohibited to prevent authorization bypass/rebinding;
 all non-excluded requested IPs must fall within the allowed scope.
+New configurations default to `quiet_mode: true` and `ip_concurrency: 8`; omitted fields receive these defaults. Explicit saved values are preserved.
 `quiet_mode: true` limits outbound scanner transmissions to
 **2 req/sec**, limits TCP connection attempts to **2/sec**, and forces
 IP concurrency to 1. Retries, FC43, and register reads all consume slots.
@@ -171,7 +172,7 @@ The test sends FC03 (unit 1, address 0, quantity 1) and waits 800 ms.
 { timeout_ms: number; request_gap_ms: number; retries: number;
   probe_functions: number[]; stop_on_first: boolean;
   register_plan: Array<{ function, start, quantity }>;
-  ip_concurrency: number; identify_devices?: boolean;
+  ip_concurrency?: number; quiet_mode?: boolean; identify_devices?: boolean;
   tcp_framing?: "mbap"|"rtu"; udp_mbap?: boolean;
   tls?: { client_cert?: string|null; client_key?: string|null } | null }
 ```
@@ -361,7 +362,7 @@ await api.scanner.start(
             parity: "none", stop_bits: "one" } },
   { timeout_ms: 800, request_gap_ms: 20, retries: 1,
     probe_functions: [3, 4, 1, 2], stop_on_first: false,
-    register_plan: [], ip_concurrency: 32 }
+    register_plan: [], ip_concurrency: 8, quiet_mode: true }
 );
 ```
 
